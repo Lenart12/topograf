@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
+	import { AccordionItem } from '@skeletonlabs/skeleton';
+	import ReambulationInstructions from '$lib/ReambulationInstructions.svelte';
 	import { FormatMapReambulationRequest } from '$lib/api/dto';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import { base_request, gurs_res, GURS_MAX_DETAIL_RES } from '$lib/map_settings';
@@ -47,78 +48,7 @@
 	</svelte:fragment>
 	<svelte:fragment slot="content">
 		<div class="space-y-2">
-			<Accordion regionControl="variant-soft" regionPanel="variant-soft">
-				<AccordionItem>
-					<svelte:fragment slot="summary">
-						<h3 class="h3">
-							Navodila <iconify-icon icon="material-symbols:help"></iconify-icon>
-						</h3>
-					</svelte:fragment>
-					<svelte:fragment slot="content">
-						<p>
-							Reambulacija je postopek, ki omogoča, da se izrisana karta prilagodi po zahtevah
-							uporabnika. V orodju Topograf je ta postopek omogočen z uporabo reambulacijskega
-							sloja, ki se naslika čez osnovni rasterski sloj. <br />
-							<br />
-
-							Za začetek prenesi reambulacijske sloje. V .zip datoteki se nahajajo naslednji sloji:
-							prazen sloj, na katerega lahko narišeš svoje popravke (reambulacija), tvoj izbran
-							rasterski sloj, ki služi kot podlaga za risanje (osnova), sloj, ki vsebuje mrežo v
-							izbranem koordinatnem sistemu (koordinate), ter lidar senčenje (PAS) in ortofoto (POF)
-							Geodetske uprave RS. Sloja PAS in POF imata večjo ločljivost, zato ju v urejevalniku
-							slik pomanjšaj na velikost ostalih slojev. Zraven so še podane istoimenske .pgw
-							datoteke, ki omogočajo hitrejši vnos teh slojev v GIS programe. <br /> <br />
-
-							Vse .png datoteke naložiš v urejevalniku slik (Photoshop/GIMP/Inkscape) kot svoj sloj
-							in na reambulacijskem sloju narišeš svoje popravke. Ko končaš, shrani sloj kot .png
-							datoteko in jo naloži pred ustvarjanjem karte. <br />
-							<br />
-
-							Položaj reambulacijskega sloja na karti je definiran na dva načina:
-						</p>
-						<ul class="ul">
-							<li class="li">
-								‣ V imenu datoteke - ime datoteke mora biti v obliki "Tvoje ime za
-								sliko-vzhod_jug_zahod_sever.png", npr: "Popravki za
-								Cerknico-447136_70883_453851_75370.png"
-							</li>
-							<li class="li">
-								‣ <a
-									class="underline"
-									href="https://en.wikipedia.org/wiki/World_file"
-									target="_blank">V stranskih datotekah</a
-								> - to so datoteke s končnico .pgw, ki jih lahko generiraš z GIS programi (QGIS, ArcGIS).
-								Te omogočajo izvoz reambulacijskih slojev iz GIS programov. Ime stranske datoteke mora
-								bit enako kot ime slike, z drugo končnico. Npr: "Popravki za Cerknico.png" + "Popravki
-								za Cerknico.pgw".
-							</li>
-						</ul>
-						<p>
-							Koordinate naj bodo podane v sistemu D96/TM (EPSG:3794) in niso nujno enake velikosti
-							ali lokacije kot izbrano območje karte.
-							<br /> <br />
-
-							Pred ustvarjanjem karte naloži reambulacijske sloje, ki jih želiš uporabiti. Lahko jih
-							izbereš več hkrati. Dodani sloji se bodo prikazali na karti v alfanumeričnem vrstnem
-							redu glede na ime datoteke.
-						</p>
-
-						<p>
-							Za primer si lahko preneseš ta reambulacijski sloj in si z njim ustvariš karto DTK50
-							nad Cerknico:
-						</p>
-						<ul>
-							<li>
-								‣ <a
-									class="underline"
-									href="Cerknica zelene ceste-447136.0_70883.0_453851.0_75370.png"
-									download="">Cerknica zelene ceste-447136.0_70883.0_453851.0_75370.png</a
-								>
-							</li>
-						</ul>
-					</svelte:fragment>
-				</AccordionItem>
-			</Accordion>
+			<ReambulationInstructions />
 
 			<div class="card p-4 space-y-2">
 				<h4 class="h4">
