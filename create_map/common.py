@@ -8,7 +8,7 @@ import tempfile
 
 # General settings
 USE_CACHE = True
-TARGET_DPI = 318
+TARGET_DPI = 317.5 # Native print resolution of DTK50 (4 m per pixel at 1:50 000)
 PDF_AUTHOR = 'Topograf - topograf.scuke.si'
 
 # Map settings

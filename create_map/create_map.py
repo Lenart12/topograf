@@ -642,6 +642,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         with open(output_file, 'wb') as f:
             f.write(img2pdf.convert(
                 tf,
+                layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
                 title=r.naslov1,
                 subject=r.naslov2,
                 author=PDF_AUTHOR,

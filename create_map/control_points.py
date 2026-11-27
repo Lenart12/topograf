@@ -40,7 +40,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     name_img = Image.new('RGBA', cp_img.size, (0, 0, 0, 0))
     name_draw = ImageDraw.Draw(name_img)
 
-    font_px = 70 * map_supersample # 4 mm digit height in Arial at 318 DPI (IOF)
+    font_px = 70 * map_supersample # 4 mm digit height in Arial (IOF)
     if control_point_settings.cp_font == dto.ControlPointFont.SERIF:
       cp_font = ImageFont.truetype('times.ttf', font_px)
     elif control_point_settings.cp_font == dto.ControlPointFont.SANS:
