@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import type { RasterType } from "./dto"
+import type { RasterType, ControlPointsConfig } from "./dto"
 import crypto_js from 'crypto-js';
 const { MD5 } = crypto_js;
 
@@ -94,8 +94,8 @@ export class MapCreateRequest extends MapBaseRequest {
   dodatno: string;
   slikal: PathLike;
   slikad: PathLike;
-  reambulation_layers: string;
-  control_points: string;
+  reambulation_layers: string[];
+  control_points: ControlPointsConfig;
   dmv125_folder: PathLike;
 
   private constructor(tfd: TopoFormData) {
@@ -112,16 +112,14 @@ export class MapCreateRequest extends MapBaseRequest {
     this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
     this.slikal = ''
     this.slikad = ''
-    this.reambulation_layers = ''
-    this.control_points = tfd.get('control_points');
-    if (this.control_points.length !== 0) {
-      try {
-        const cps = JSON.parse(this.control_points);
-        if (!Array.isArray(cps.cps)) throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
-      } catch (error) {
-        throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
-      }
+    this.reambulation_layers = []
+    const control_points = tfd.get('control_points');
+    try {
+      this.control_points = JSON.parse(control_points);
+    } catch (error) {
+      throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
     }
+    if (!Array.isArray(this.control_points.cps)) throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
     this.dmv125_folder = DMV125_FOLDER;
   }
 
@@ -152,7 +150,7 @@ export class MapCreateRequest extends MapBaseRequest {
         if (!skip_write_files) await fs.promises.writeFile(dest, new Uint8Array(ab));
         local_layers.push(dest);
       }
-      validated.reambulation_layers = JSON.stringify(local_layers)
+      validated.reambulation_layers = local_layers
     } catch (error) {
       for (const layer of local_layers) {
         await fs.promises.unlink(layer);

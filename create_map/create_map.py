@@ -1,3 +1,4 @@
+import argparse
 import datetime
 import json
 import logging
@@ -19,9 +20,7 @@ from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import get_raster_map, reambulate_raster
 
-INPUT_CONTEXT = None # Set path to error json file to reproduce the error
-
-def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_type: dto.RasterType, raster_folder: str, reamulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
+def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
     """
     Returns the map image, the grid image, and the transformers for converting between the map and the world.
 
@@ -57,9 +56,9 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_
     if raster_folder != '':
         grid_raster = get_raster_map(raster_type, raster_folder, zoom_adjust, map_bounds, pt.sub(0.1, 0.8))
         grid_img = Image.fromarray(rasterio.plot.reshape_as_image(grid_raster), 'RGB')
-        if len(reamulation_layers) > 0:
+        if len(reambulation_layers) > 0:
             pt.msg('Reambulacija karte')
-            grid_img = reambulate_raster(grid_img, map_bounds, reamulation_layers, pt.sub(0.5, 0.85))
+            grid_img = reambulate_raster(grid_img, map_bounds, reambulation_layers, pt.sub(0.5, 0.85))
 
         grid_img = grid_img.resize(grid_size_px, resample=Image.Resampling.LANCZOS)
         pt.step(0.9)
@@ -604,7 +603,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     pt.msg('Pridobivanje podatkov')
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), r.raster_type, r.raster_source, r.reamulation_layers, r.zoom_adjust, pt.sub(0, 0.3))
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, pt.sub(0, 0.3))
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
@@ -732,38 +731,29 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     pt.step(1)
     pt.msg('Končano')
 
-def store_error(request: dto.MapBaseRequest, e: Exception, argv: list[str]):
-    error_file = os.path.join(get_cache_dir('errors'), f'{request.id}.json')
-
-    with open(error_file, 'w') as f:
-        f.write(json.dumps({
-            'timestamp': datetime.datetime.now().isoformat(),
-            'type': type(e).__name__,
-            'error': str(e),
-            'args': argv,
-            'traceback': traceback.format_exc().splitlines(),
-          }, indent=2))
+def store_error(request_json: str, request_id: str, e: Exception):
+    error_dir = get_cache_dir('errors')
+    with open(os.path.join(error_dir, f'{request_id}.json'), 'w') as f:
+        f.write(request_json)
+    with open(os.path.join(error_dir, f'{request_id}.log'), 'w') as f:
+        f.write(f'{datetime.datetime.now().isoformat()} {type(e).__name__}: {e}\n\n{traceback.format_exc()}')
 
 def main():
     logging.basicConfig(level=logging.INFO, stream=sys.stdout)
 
-    if len(sys.argv) == 1 and INPUT_CONTEXT is not None:
-        with open(INPUT_CONTEXT, 'r') as f:
-            error = json.load(f)
-        logger.warning(f'Recovering from error: {error["type"]} - {error["error"]}')
-        argv = error["args"]
-        for f, t in error.get('replace', []):
-            argv = [arg.replace(f, t) for arg in argv]
-        sys.argv = [sys.argv[0]] + argv
+    parser = argparse.ArgumentParser(description='Create a map, map preview or reambulation layers')
+    parser.add_argument('request', nargs='?', help='Request JSON file (default: stdin)')
+    parser.add_argument('--emit-progress', action='store_true', help='Emit progress events on stderr')
+    args = parser.parse_args()
 
-    logger.info(f'Arguments: {sys.argv[1:]}')
-    cm_args = dto.parse_command_line_args()
-    request = dto.create_request_from_args(cm_args)
+    if args.request:
+        with open(args.request) as f:
+            request_json = f.read()
+    else:
+        request_json = sys.stdin.read()
+    logger.info(f'Request: {request_json}')
 
-    common.OUTPUT_DIR = request.output_folder
-    print(f'Output dir: {common.OUTPUT_DIR}')
-
-    if cm_args.get('emit_progress'):
+    if args.emit_progress:
         logger.info('Progress tracking enabled.')
         def on_progress(progress: float):
             print(f'PROGRESS: {progress:02.2f}', file=sys.stderr)
@@ -773,28 +763,27 @@ def main():
     else:
         pt = NoProgress
 
+    # Read before validation so invalid requests are stored with the rest of the errors
+    raw = json.loads(request_json)
+    request_id = raw.get('id', 'unknown')
+    common.OUTPUT_DIR = raw.get('output_folder', common.OUTPUT_DIR)
+    print(f'Output dir: {common.OUTPUT_DIR}')
     try:
-        if request.request_type == dto.RequestType.CREATE_MAP:
+        request = dto.Request.validate_json(request_json)
+
+        if isinstance(request, dto.MapCreateRequest):
             create_map(request, pt)
-        elif request.request_type == dto.RequestType.MAP_PREVIEW:
+        elif isinstance(request, dto.MapPreviewRequest):
             map_preview(request, pt)
-        elif request.request_type == dto.RequestType.MAP_REAMBULATION:
-            map_reambulation(request, pt)
         else:
-            raise ValueError(f'Unknown request type: {request.request_type}')
-    except ProgressError as e:
-        logger.error(e)
-        logger.error(traceback.format_exc())
-        if cm_args.get('emit_progress'):
-            print(f'ERROR: {str(e)}', file=sys.stderr)
-        store_error(request, e, sys.argv)
-        exit(1)
+            map_reambulation(request, pt)
     except Exception as e:
         logger.error(e)
         logger.error(traceback.format_exc())
-        if cm_args.get('emit_progress'):
-            print(f'ERROR: Interna napaka ({pt.last_msg()})', file=sys.stderr)
-        store_error(request, e, sys.argv)
+        if args.emit_progress:
+            msg = str(e) if isinstance(e, ProgressError) else f'Interna napaka ({pt.last_msg()})' if pt.last_msg() else 'Interna napaka'
+            print(f'ERROR: {msg}', file=sys.stderr)
+        store_error(request_json, request_id, e)
         exit(1)
 
 if __name__ == '__main__':

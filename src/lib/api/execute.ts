@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { CREATE_MAP_PY_FOLDER } from '$env/static/private';
 import { MAX_MAPPERS } from '$env/static/private';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { ProgressError } from '$lib/api/progress_tracker';
 import pLimit from 'p-limit';
 
@@ -26,10 +27,9 @@ const concurrent_execution_limit = pLimit(parseInt(MAX_MAPPERS) || 2);
 
 export async function runCreateMapPy(request: Object, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
   const with_limit = concurrent_execution_limit(() => new Promise((resolve, reject) => {
-    const args = [script_path, ...Object.entries(request).flatMap((kv) => [`--${kv[0]}`, kv[1]]), '--emit-progress'];
-
     on_message('Zagon obdelave');
-    const child = spawn(python_bin, args);
+    const child = spawn(python_bin, [script_path, '--emit-progress']);
+    child.stdin.end(JSON.stringify(request));
 
     child.stdout.on('data', (data) => {
       const output = data.toString().trim();
@@ -37,37 +37,15 @@ export async function runCreateMapPy(request: Object, on_progress: (progress: nu
     });
 
     let last_error = 'Interna napaka';
-    child.stderr.on('data', (data) => {
-      const output = data.toString();
-      const lines = output.split('\n');
-      let latest_progress;
-      let latest_message;
-      let latest_error;
-      lines.forEach((line: string) => {
-        if (line.length === 0) return;
-        if (line.startsWith('PROGRESS:')) {
-          latest_progress = parseFloat(line.split(' ')[1])
-        }
-        else if (line.startsWith('MESSAGE: ')) {
-          latest_message = line.substring(9);
-        }
-        else if (line.startsWith('ERROR: ')) {
-          latest_error = line.substring(7);
-        }
-        else {
-          console.error(line);
-        }
-      });
-      if (latest_progress !== undefined && on_progress !== undefined) {
-        on_progress(latest_progress)
+    createInterface({ input: child.stderr }).on('line', (line) => {
+      if (line.length === 0) return;
+      if (line.startsWith('PROGRESS: ')) on_progress(parseFloat(line.substring(10)));
+      else if (line.startsWith('MESSAGE: ')) on_message(line.substring(9));
+      else if (line.startsWith('ERROR: ')) {
+        last_error = line.substring(7);
+        on_error(last_error);
       }
-      if (latest_message !== undefined && on_message !== undefined) {
-        on_message(latest_message)
-      }
-      if (latest_error !== undefined && on_error !== undefined) {
-        last_error = latest_error;
-        on_error(latest_error)
-      }
+      else console.error(line);
     });
 
     child.on('error', (error) => {
