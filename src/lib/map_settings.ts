@@ -10,6 +10,9 @@ export const map_settings = writable({
   custom_w_cm: 29.7,
   custom_h_cm: 21,
   target_scale: 25000,
+  // Map centre in WGS84, the area around it is computed by CoordSelector
+  map_center_n: 45.79622469212008,
+  map_center_e: 14.36317920687543,
   // Map area in D96/TM, set by CoordSelector (NaN until then)
   map_w: NaN,
   map_s: NaN,

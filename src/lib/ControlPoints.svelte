@@ -5,6 +5,8 @@
 	import MapPreview from '$lib/MapPreview.svelte';
 	import { get_cp_name } from '$lib';
 	import { map_settings } from '$lib/map_settings';
+	import proj4 from '$lib/proj';
+	import type { ControlPointsConfig } from '$lib/api/dto';
 	import {
 		control_points,
 		cp_settings,
@@ -21,22 +23,49 @@
 
 	let update_preview: () => Promise<void>;
 
+	let import_error = '';
 	async function load_cps_json(event: Event) {
 		const input = event.target as HTMLInputElement;
-		if (!input.files || input.files.length === 0) return;
+		const file = input.files?.[0];
+		input.value = ''; // So the same file can be imported again
+		if (!file) return;
 
-		const json = JSON.parse(await input.files[0].text());
-
-		if (json.bounds) {
-			const [map_w, map_s, map_e, map_n] = json.bounds;
-			$map_settings = { ...$map_settings, map_w, map_s, map_e, map_n };
-			await tick();
-			await update_preview();
+		import_error = '';
+		let json: ControlPointsConfig;
+		try {
+			json = JSON.parse(await file.text());
+			if (!Array.isArray(json.cps)) throw new Error('manjka seznam točk (cps)');
+		} catch (e) {
+			import_error = `Datoteke ni mogoče uvoziti: ${(e as Error).message}`;
+			return;
 		}
 
-		$cp_settings.size = json.cp_size * 1000;
 		clear_cps();
+		if (json.bounds) {
+			// Centre the area on the imported one, its size follows the current paper and scale
+			const [w, s, e, n] = json.bounds;
+			const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (s + n) / 2]);
+			$map_settings = { ...$map_settings, map_center_n: lat, map_center_e: lon };
+		}
+
+		const s = $cp_settings;
+		$cp_settings = {
+			...s,
+			size: json.cp_size !== undefined ? json.cp_size * 1000 : s.size,
+			name_shadow: json.cp_name_shadow ?? s.name_shadow,
+			center_dot: json.cp_center_dot ?? s.center_dot,
+			line_start_offset:
+				json.cp_line_start_offset !== undefined
+					? json.cp_line_start_offset * 1000
+					: s.line_start_offset,
+			font: json.cp_font ?? s.font
+		};
 		for (const cp of json.cps) add_cp(cp);
+
+		if (json.bounds) {
+			await tick();
+			update_preview().catch(() => {}); // Errors are shown by the preview itself
+		}
 	}
 </script>
 
@@ -413,6 +442,9 @@
 					<iconify-icon icon="mdi:file-upload"></iconify-icon> Uvozi JSON
 				</label>
 			</div>
+			{#if import_error}
+				<p class="variant-soft-error p-2 rounded-container-token">{import_error}</p>
+			{/if}
 		</div>
 	</svelte:fragment>
 </AccordionItem>

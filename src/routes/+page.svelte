@@ -15,9 +15,6 @@
 
 	export let data: PageData;
 
-	let map_center_n: number = 45.79622469212008;
-	let map_center_e: number = 14.36317920687543;
-
 	let naslov1: string = 'Karta za orientacijo';
 	let naslov2: string = '';
 	let dodatno: string = 'Izdelal RJŠ za potrebe orientacije. Karta ni bila reambulirana.';
@@ -104,7 +101,7 @@
 		naslov1 = suggested_title;
 		naslov2 = 'Karta za orientacijo';
 	}, 500);
-	$: set_title(map_center_n, map_center_e);
+	$: set_title($map_settings.map_center_n, $map_settings.map_center_e);
 
 	let ask_before_moving: boolean;
 	let preview_correct: boolean = false;
@@ -156,8 +153,8 @@
 				<Instructions />
 				<div class="mt-2">
 					<CoordSelector
-						bind:map_center_e
-						bind:map_center_n
+						bind:map_center_e={$map_settings.map_center_e}
+						bind:map_center_n={$map_settings.map_center_n}
 						map_size_w_m={$base_request.map_size_w_m}
 						map_size_h_m={$base_request.map_size_h_m}
 						target_scale={$map_settings.target_scale}
@@ -309,13 +306,13 @@
 									class="input inline-block w-auto"
 									type="number"
 									step="any"
-									bind:value={map_center_n}
+									bind:value={$map_settings.map_center_n}
 								/>
 								lon=<input
 									class="input inline-block w-auto"
 									type="number"
 									step="any"
-									bind:value={map_center_e}
+									bind:value={$map_settings.map_center_e}
 								/>
 							</p>
 							{#if $map_settings.map_e && $map_settings.map_n && $map_settings.map_s && $map_settings.map_w}
