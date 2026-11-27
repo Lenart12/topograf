@@ -34,19 +34,24 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     logger.info(f'Drawing control points. ({len(control_points)} points)')
 
-    map_supersample = 2
-    cp_img = Image.new('RGBA', [int(p * map_supersample) for p in map_img.size], (0, 0, 0, 0))
+    # 2x supersampling smooths the symbols but costs 4x memory, so only up to about A3
+    map_supersample = 2 if map_img.size[0] * map_img.size[1] <= 20_000_000 else 1
+    # Symbols are multiplied onto the map, so drawing them on white needs no alpha layer
+    cp_img = Image.new('RGB', [int(p * map_supersample) for p in map_img.size], 'white')
     cp_draw = ImageDraw.Draw(cp_img)
-    name_img = Image.new('RGBA', cp_img.size, (0, 0, 0, 0))
+    # Names at 1x, text is antialiased already
+    name_img = Image.new('RGBA', map_img.size, (0, 0, 0, 0))
     name_draw = ImageDraw.Draw(name_img)
 
-    font_px = 70 * map_supersample # 4 mm digit height in Arial (IOF)
+    font_px = 70 # 4 mm digit height in Arial (IOF)
     if control_point_settings.cp_font == dto.ControlPointFont.SERIF:
-      cp_font = ImageFont.truetype('times.ttf', font_px)
+      font_file = 'times.ttf'
     elif control_point_settings.cp_font == dto.ControlPointFont.SANS:
-      cp_font = ImageFont.truetype('arial.ttf', font_px)
+      font_file = 'arial.ttf'
     else:
       raise ProgressError('Neveljavna pisava kontrolne točke')
+    cp_font = ImageFont.truetype(font_file, font_px * map_supersample) # For label placement, in supersampled px
+    name_font = ImageFont.truetype(font_file, font_px)
 
     m_to_px = lambda m: m * TARGET_DPI / 0.0254 * map_supersample
 
@@ -215,8 +220,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     def draw_name(x, y, anchor, name, color):
         # Optional thin white outline keeps the name readable on dark map detail
-        outline_px = int(m_to_px(0.00025)) if control_point_settings.cp_name_shadow else 0
-        name_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font, stroke_width=outline_px, stroke_fill='white')
+        outline_px = round(m_to_px(0.00025) / map_supersample) if control_point_settings.cp_name_shadow else 0
+        name_draw.text((x / map_supersample, y / map_supersample), name, fill=color, align='center', anchor=anchor, font=name_font, stroke_width=outline_px, stroke_fill='white')
 
     for i in pt.over_range(0, 0.5, visible):
         cp = control_points[i]
@@ -250,18 +255,17 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     pt.step(0.75)
 
-    def overprint(layer):
-        """Multiply the layer onto the map, so black, brown and blue detail shows through the purple (ISOM)."""
-        layer = Image.alpha_composite(Image.new('RGBA', layer.size, 'white'), layer).convert('RGB')
-        map_img.paste(ImageChops.multiply(map_img, layer.resize(map_img.size, Image.Resampling.LANCZOS)))
-
-    overprint(cp_img)
+    # Multiply onto the map, so black, brown and blue detail shows through the purple (ISOM)
+    if map_supersample > 1:
+        cp_img = cp_img.resize(map_img.size, Image.Resampling.LANCZOS)
+    map_img.paste(ImageChops.multiply(map_img, cp_img))
+    del cp_img
     if control_point_settings.cp_name_shadow:
         # The white outline only works when the names cover the map
-        name_img = name_img.resize(map_img.size, Image.Resampling.LANCZOS)
         map_img.paste(name_img, (0, 0), name_img)
     else:
-        overprint(name_img)
+        names = Image.alpha_composite(Image.new('RGBA', name_img.size, 'white'), name_img).convert('RGB')
+        map_img.paste(ImageChops.multiply(map_img, names))
 
     pt.step(1)
 
@@ -352,7 +356,7 @@ def create_control_point_report(control_point_settings: dto.ControlPointsConfig,
             cp.e + CP_REPORT_PREVIEW_SIZE_RADIUS_M,
             cp.n + CP_REPORT_PREVIEW_SIZE_RADIUS_M
         )
-        cp_preview_raster = get_raster_map(raster_type, raster_folder, 1, cp_preview_bounds)
+        cp_preview_raster = get_raster_map(raster_type, raster_folder, 1, cp_preview_bounds, gurs_target_px=cp_preview_size_px[0]) # PAS/POF at preview size, not ~300 tiles
         cp_preview_img = Image.fromarray(rasterio.plot.reshape_as_image(cp_preview_raster), 'RGB')
         cp_preview_img = cp_preview_img.resize(cp_preview_size_px)
 

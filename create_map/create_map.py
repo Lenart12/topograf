@@ -18,7 +18,7 @@ import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
-from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster
+from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster, prune_caches
 
 def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pas_mix: int, pt: ProgressTracker = NoProgress):
     """
@@ -656,7 +656,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # Save the map using img2pdf (PIL uses JPEG compression for PDFs)
     with tempfile.TemporaryFile() as tf:
         pt.msg('Optimizacija karte')
-        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI), optimize=True)
+        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI)) # optimize=True took 4x longer for 1-2 % smaller
         pt.step(0.95)
         tf.seek(0)
         pt.msg('Shranjevanje karte')
@@ -694,10 +694,11 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
 
     grid_img = get_preview_image(bounds, r.epsg, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
 
-    output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.png')
+    output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.jpg')
 
     pt.msg('Shranjevanje predogleda')
-    write_atomic(output_file, lambda f: grid_img.save(f, format='png', dpi=(TARGET_DPI, TARGET_DPI)))
+    # JPEG: ~5x smaller than PNG and encodes in milliseconds, plenty for an on-screen preview
+    write_atomic(output_file, lambda f: grid_img.convert('RGB').save(f, format='jpeg', quality=88, dpi=(TARGET_DPI, TARGET_DPI)))
     pt.step(1)
     pt.msg('Končano')
 
@@ -797,6 +798,7 @@ def main():
     try:
         request = dto.Request.validate_json(request_json)
 
+        prune_caches()
         if isinstance(request, dto.MapCreateRequest):
             create_map(request, pt)
         elif isinstance(request, dto.MapPreviewRequest):

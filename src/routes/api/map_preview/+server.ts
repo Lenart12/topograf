@@ -37,7 +37,7 @@ export async function POST(event) {
 
   console.log(`[${validated.id}] Request for map preview`);
 
-  const output_file = `${validated.output_folder}/map_previews/${validated.id}.png`;
+  const output_file = `${validated.output_folder}/map_previews/${validated.id}.jpg`;
 
   if (fs.existsSync(output_file)) {
     console.log('Returning cached image');
@@ -46,7 +46,7 @@ export async function POST(event) {
     const png = await fs.promises.readFile(output_file);
     pt_progress(100);
     MapPreviewProgress.finishRun(validated.id);
-    return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+    return new Response(png, { headers: { 'Content-Type': 'image/jpeg' } });
   }
 
   if (await limiter.isLimited(event)) {
@@ -63,7 +63,7 @@ export async function POST(event) {
   try {
     await runCreateMapPy(validated, ...pt);
     const png = await fs.promises.readFile(output_file);
-    return new Response(png, { headers: { 'Content-Type': 'image/png' } });
+    return new Response(png, { headers: { 'Content-Type': 'image/jpeg' } });
   } catch (error) {
     if (error instanceof ProgressError) {
       console.error(`[${validated.id}] Progress error: ${error.message}`);

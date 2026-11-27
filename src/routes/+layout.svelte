@@ -2,7 +2,7 @@
 	import '../app.postcss';
 	import { AppShell, AppBar } from '@skeletonlabs/skeleton';
 	import { LightSwitch } from '@skeletonlabs/skeleton';
-	import logo_scukabarvno from '$lib/assets/logo-scukabarvno.png';
+	import logo_scukabarvno from '$lib/assets/logo-scukabarvno.webp';
 	import github_mark from '$lib/assets/github-mark.svg';
 </script>
 

@@ -171,7 +171,25 @@ def prune_old_files(folder: str, max_age_s: float):
             if root != folder and not os.listdir(root) and now - os.path.getmtime(root) > max_age_s:
                 os.rmdir(root)
 
-def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], pt: ProgressTracker = NoProgress):
+CACHE_MAX_AGE_S = {
+    'tiles': TILE_CACHE_MAX_AGE_S,
+    'raster': 90 * 24 * 3600, # Mosaics, local ones are touched on every use
+    'map_previews': 30 * 24 * 3600,
+    'uploads': 24 * 3600, # Per-request folders the server failed to remove
+}
+
+def prune_caches():
+    """Expire old cache files, at most once a day: walking the tile cache on every request is slow on a HDD."""
+    marker = os.path.join(get_cache_dir(), '.last_prune')
+    if os.path.exists(marker) and time.time() - os.path.getmtime(marker) < 24 * 3600:
+        return
+    with open(marker, 'w'):
+        pass # Touch first, so concurrent requests don't all prune
+    for folder, max_age_s in CACHE_MAX_AGE_S.items():
+        prune_old_files(get_cache_dir(folder), max_age_s)
+    logger.info('Pruned old cache files.')
+
+def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], target_px: int, pt: ProgressTracker = NoProgress):
     """
     Gets the raster map from the GURS WMTS, which is already in EPSG:3794.
 
@@ -187,8 +205,8 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
     west, south, east, north = bounds
     x0, y0 = GURS_TOP_LEFT
 
-    # Coarsest level that still gives ~3600 px across the area (an A4 map at 317.5 DPI is ~3700 px wide)
-    wanted_res = (east - west) / 3600
+    # Coarsest level that still gives target_px across the area (an A4 map at 317.5 DPI is ~3700 px wide)
+    wanted_res = (east - west) / target_px
     fine_enough = [l for l, res in GURS_LEVEL_RES.items() if res <= wanted_res]
     level = min(fine_enough) if fine_enough else max(GURS_LEVEL_RES)
     res = GURS_LEVEL_RES[level]
@@ -242,7 +260,7 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
     pt.step(1)
     return rasterio.plot.reshape_as_raster(np.asarray(mosaic))
 
-def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust: int, bounds: tuple[float], pt: ProgressTracker = NoProgress):
+def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust: int, bounds: tuple[float], pt: ProgressTracker = NoProgress, gurs_target_px: int = 3600):
     """
     Merges all the raster files in the folder that intersect with the given bounds.
 
@@ -258,24 +276,26 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
     cache_key = {'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust}
     if raster_type in GURS_LAYERS:
         cache_key['raster_type'] = raster_type.value # Both GURS layers share one URL
+        if gurs_target_px != 3600:
+            cache_key['gurs_target_px'] = gurs_target_px # Only when not default, keeps existing cache keys
     bounds_hash = get_cache_index(cache_key)
     raster_cache_fn = os.path.join(get_cache_dir('raster'), f'{bounds_hash}.npy')
 
     # Tiles from web servers (and mosaics made from them) are kept for a week
     is_web = raster_folder.startswith('https://')
-    if is_web:
-        prune_old_files(get_cache_dir('tiles'), TILE_CACHE_MAX_AGE_S)
     expired = is_web and os.path.exists(raster_cache_fn) and \
         time.time() - os.path.getmtime(raster_cache_fn) > TILE_CACHE_MAX_AGE_S
     if os.path.exists(raster_cache_fn) and USE_CACHE and not expired:
         pt.step(0.9)
         mosaic = np.load(raster_cache_fn)
+        if not is_web:
+            os.utime(raster_cache_fn) # Local mosaics expire when unused, web ones a week after download
         logger.info(f'Using cached raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         pt.step(1)
         return mosaic
 
     if raster_type in GURS_LAYERS:
-        mosaic = get_raster_map_gurs(raster_folder, raster_type, bounds, pt.sub(0.1, 0.9))
+        mosaic = get_raster_map_gurs(raster_folder, raster_type, bounds, gurs_target_px, pt.sub(0.1, 0.9))
         write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
         pt.step(1)
         logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
