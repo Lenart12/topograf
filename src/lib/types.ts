@@ -1,4 +1,4 @@
-import type { MapOptions, Marker, Polyline } from 'leaflet';
+import type { MapOptions } from 'leaflet';
 import type { ControlPointOptions } from './api/dto';
 
 // conf.json of a created map, older maps may miss the optional fields
@@ -25,15 +25,4 @@ export type CreatedMapConf = {
 
 export type GetMapOptions = (L: typeof import('leaflet')) => MapOptions;
 
-export type ControlPoint = {
-  // id of the control point
-  id: number;
-  // marker representing the control point
-  marker: Marker | null;
-  // html element representing the control point
-  marker_html: HTMLDivElement | null;
-  // line to next point
-  line_to_next: Polyline | null;
-  // control point options
-  options: ControlPointOptions;
-};
+export type { ControlPoint } from './control_points';

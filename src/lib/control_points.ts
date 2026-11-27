@@ -1,0 +1,80 @@
+import { get, writable } from 'svelte/store';
+import type { ControlPointFont, ControlPointOptions, ControlPointsConfig } from './api/dto';
+
+export type ControlPoint = { id: number; options: ControlPointOptions };
+
+export const control_points = writable<ControlPoint[]>([]);
+
+export const cp_settings = writable({
+	size: 2.5, // ISOM 5 mm control circle (radius in mm)
+	name_shadow: true,
+	center_dot: false, // ISOM symbols have no centre dot
+	line_start_offset: 0.5, // ISOM asks for a gap between line and circle (mm)
+	font: 'sans' as ControlPointFont,
+	default_kind: 'auto',
+	default_color: '#a626ff',
+	default_connect: true,
+	default_line_color: '#a626ff'
+});
+
+let next_id = 0;
+
+export function add_cp(options: ControlPointOptions) {
+	control_points.update((cps) => [...cps, { id: next_id++, options: { ...options } }]);
+}
+
+// New point at (e, n) with the "Nastavitve novih KT" defaults
+export function add_default_cp(e: number, n: number) {
+	const s = get(cp_settings);
+	const first = get(control_points).length === 0;
+	add_cp({
+		e,
+		n,
+		name: undefined,
+		kind: (s.default_kind === 'auto'
+			? first
+				? 'directed_triangle'
+				: 'circle'
+			: s.default_kind) as ControlPointOptions['kind'],
+		color: s.default_color,
+		color_line: s.default_line_color,
+		connect_next: s.default_connect
+	});
+}
+
+export function move_cp(id: number, e: number, n: number) {
+	control_points.update((cps) => {
+		const cp = cps.find((c) => c.id === id);
+		if (cp) Object.assign(cp.options, { e, n });
+		return cps;
+	});
+}
+
+export function swap_cp(i: number, j: number) {
+	control_points.update((cps) => {
+		[cps[i], cps[j]] = [cps[j], cps[i]];
+		return cps;
+	});
+}
+
+export function remove_cp(i: number) {
+	control_points.update((cps) => cps.filter((_, j) => j !== i));
+}
+
+export function clear_cps() {
+	control_points.set([]);
+}
+
+export function control_points_json(bounds?: [number, number, number, number]): string {
+	const s = get(cp_settings);
+	const cp_json: ControlPointsConfig = {
+		cp_size: s.size / 1000,
+		cp_name_shadow: s.name_shadow,
+		cp_center_dot: s.center_dot,
+		cp_line_start_offset: s.line_start_offset / 1000,
+		cp_font: s.font,
+		cps: get(control_points).map((cp) => ({ ...cp.options, name: cp.options.name ?? '' }))
+	};
+	if (bounds) cp_json.bounds = bounds;
+	return JSON.stringify(cp_json);
+}
