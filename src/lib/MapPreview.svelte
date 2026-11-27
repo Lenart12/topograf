@@ -334,6 +334,14 @@
 		{/await}
 	{:else if $map_settings.inside_border}
 		{#if !preview_correct}
+			{#if _map_w}
+				<div class="variant-soft-warning p-4 rounded-container-token text-center">
+					<p>
+						<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+						Predogled se ne ujema z izbranimi nastavitvami. Ustvari nov predogled.
+					</p>
+				</div>
+			{/if}
 			<button
 				class="btn variant-filled-primary w-fit self-center"
 				on:click={() => update_raster('btn')}
