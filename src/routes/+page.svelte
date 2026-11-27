@@ -2,70 +2,43 @@
 	import { browser } from '$app/environment';
 	import { debounce } from 'ts-debounce';
 	import CoordSelector from '$lib/CoordSelector.svelte';
-	import { Accordion, AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
+	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { control_points, control_points_json } from '$lib/control_points';
 	import type { PageData } from './$types';
-	import { type RasterType, FormatMapCreateRequest } from '$lib/api/dto';
+	import { FormatMapCreateRequest } from '$lib/api/dto';
+	import { map_settings, base_request } from '$lib/map_settings';
+	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 
 	export let data: PageData;
 
-	// Konfiguracija
-	let velikost: 'a4' | 'a3' = 'a4';
-	let postavitev: 'l' | 'p' = 'l';
-	let target_scale: number = 25000;
-
-	$: map_size_w_m =
-		postavitev == 'l' ? (velikost == 'a4' ? 0.297 : 0.42) : velikost == 'a4' ? 0.21 : 0.297;
-	$: map_size_h_m =
-		postavitev == 'l' ? (velikost == 'a4' ? 0.21 : 0.297) : velikost == 'a4' ? 0.297 : 0.42;
-
 	let map_center_n: number = 45.79622469212008;
 	let map_center_e: number = 14.36317920687543;
-	let map_n: number;
-	let map_e: number;
-	let map_s: number;
-	let map_w: number;
-	let inside_border: boolean;
 
 	let naslov1: string = 'Karta za orientacijo';
 	let naslov2: string = '';
 	let dodatno: string = 'Izdelal RJŠ za potrebe orientacije. Karta ni bila reambulirana.';
-	let epsg: string = 'EPSG:3794';
-	let edge_wgs84: boolean = true;
 	let slikal: FileList;
 	let slikad: FileList;
 	let reambulation_layers: FileList;
-	let raster_type: RasterType = 'dtk50';
-	let zoom_adjust: number = 0;
 	let create_map_progress_id: string;
-
-	$: raster_managed_epsg = raster_type === 'dtk25';
 
 	let download_link: HTMLElement;
 
 	let get_map_promise: Promise<string>;
 	function get_map() {
 		const fd = FormatMapCreateRequest({
-			map_size_w_m,
-			map_size_h_m,
-			map_w,
-			map_s,
-			map_e,
-			map_n,
-			target_scale,
+			...$base_request,
+			target_scale: $map_settings.target_scale,
+			edge_wgs84: $map_settings.edge_wgs84,
 			naslov1,
 			naslov2,
 			dodatno,
-			epsg,
-			edge_wgs84,
 			slikal: slikal ? slikal[0] : undefined,
 			slikad: slikad ? slikad[0] : undefined,
 			reambulation_layers,
-			raster_type,
-			zoom_adjust,
 			control_points: control_points_json()
 		});
 
@@ -225,14 +198,14 @@
 					<CoordSelector
 						bind:map_center_e
 						bind:map_center_n
-						bind:map_size_w_m
-						bind:map_size_h_m
-						bind:target_scale
-						bind:map_e
-						bind:map_n
-						bind:map_s
-						bind:map_w
-						bind:inside_border
+						map_size_w_m={$base_request.map_size_w_m}
+						map_size_h_m={$base_request.map_size_h_m}
+						target_scale={$map_settings.target_scale}
+						bind:map_e={$map_settings.map_e}
+						bind:map_n={$map_settings.map_n}
+						bind:map_s={$map_settings.map_s}
+						bind:map_w={$map_settings.map_w}
+						bind:inside_border={$map_settings.inside_border}
 						bind:ask_before_moving
 						on:confirmed_move={on_confirmed_move}
 					/>
@@ -252,17 +225,29 @@
 								<div>
 									<h4 class="h4">Velikost</h4>
 									<div class="btn-group variant-soft">
-										<input hidden type="radio" id="velikost_a4" bind:group={velikost} value="a4" />
+										<input
+											hidden
+											type="radio"
+											id="velikost_a4"
+											bind:group={$map_settings.velikost}
+											value="a4"
+										/>
 										<label
 											for="velikost_a4"
 											class="p-2"
-											class:variant-filled-primary={velikost == 'a4'}>A4</label
+											class:variant-filled-primary={$map_settings.velikost == 'a4'}>A4</label
 										>
-										<input hidden type="radio" id="velikost_a3" bind:group={velikost} value="a3" />
+										<input
+											hidden
+											type="radio"
+											id="velikost_a3"
+											bind:group={$map_settings.velikost}
+											value="a3"
+										/>
 										<label
 											for="velikost_a3"
 											class="p-2"
-											class:variant-filled-primary={velikost == 'a3'}>A3</label
+											class:variant-filled-primary={$map_settings.velikost == 'a3'}>A3</label
 										>
 									</div>
 								</div>
@@ -274,13 +259,13 @@
 											hidden
 											type="radio"
 											id="postavitev_l"
-											bind:group={postavitev}
+											bind:group={$map_settings.postavitev}
 											value="l"
 										/>
 										<label
 											for="postavitev_l"
 											class="p-2"
-											class:variant-filled-primary={postavitev == 'l'}
+											class:variant-filled-primary={$map_settings.postavitev == 'l'}
 											><iconify-icon icon="material-symbols:crop-landscape-outline-sharp"
 											></iconify-icon></label
 										>
@@ -288,13 +273,13 @@
 											hidden
 											type="radio"
 											id="postavitev_p"
-											bind:group={postavitev}
+											bind:group={$map_settings.postavitev}
 											value="p"
 										/>
 										<label
 											for="postavitev_p"
 											class="p-2"
-											class:variant-filled-primary={postavitev == 'p'}
+											class:variant-filled-primary={$map_settings.postavitev == 'p'}
 											><iconify-icon icon="material-symbols:crop-portrait-outline-sharp"
 											></iconify-icon></label
 										>
@@ -303,7 +288,7 @@
 
 								<div>
 									<h4 class="h4">Merilo</h4>
-									<input class="input" type="number" bind:value={target_scale} />
+									<input class="input" type="number" bind:value={$map_settings.target_scale} />
 								</div>
 							</div>
 							<br />
@@ -321,10 +306,12 @@
 									bind:value={map_center_e}
 								/>
 							</p>
-							{#if map_e && map_n && map_s && map_w}
+							{#if $map_settings.map_e && $map_settings.map_n && $map_settings.map_s && $map_settings.map_w}
 								<p class="lead">
-									Trenutni izrez<sub>D96/TM</sub>: e<sub>min</sub>={map_w} n<sub>min</sub>={map_s},
-									e<sub>max</sub>={map_e}, n<sub>max</sub>={map_n}
+									Trenutni izrez<sub>D96/TM</sub>: e<sub>min</sub>={$map_settings.map_w} n<sub
+										>min</sub
+									>={$map_settings.map_s}, e<sub>max</sub>={$map_settings.map_e}, n<sub>max</sub
+									>={$map_settings.map_n}
 								</p>
 							{/if}
 						</svelte:fragment>
@@ -412,269 +399,9 @@
 							</div>
 						</svelte:fragment>
 					</AccordionItem>
-					<AccordionItem>
-						<svelte:fragment slot="summary">
-							<h3 class="h3">
-								Napredne nastavitve <iconify-icon icon="material-symbols:settings-outline"
-								></iconify-icon>
-							</h3>
-						</svelte:fragment>
-						<svelte:fragment slot="content">
-							<div class="space-y-2">
-								<label for="raster_layer">
-									<h3 class="h3">Rasterski sloj</h3>
-								</label>
-								<div class="btn-group variant-soft flex-wrap items-stretch">
-									<input
-										hidden
-										type="radio"
-										id="raster_dtk50"
-										bind:group={raster_type}
-										value="dtk50"
-									/>
-									<label
-										for="raster_dtk50"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'dtk50'}>DTK50 (2017-2025)</label
-									>
-
-									<input
-										hidden
-										type="radio"
-										id="raster_dtk25"
-										bind:group={raster_type}
-										value="dtk25"
-									/>
-									<label
-										for="raster_dtk25"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'dtk25'}>DTK25 (1996)</label
-									>
-
-									<input
-										hidden
-										type="radio"
-										id="raster_dtk10"
-										bind:group={raster_type}
-										value="dtk10"
-									/>
-									<label
-										for="raster_dtk10"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'dtk10'}>DTK10 (1994)</label
-									>
-
-									<input
-										hidden
-										type="radio"
-										id="raster_dtk5"
-										bind:group={raster_type}
-										value="dtk5"
-									/>
-									<label
-										for="raster_dtk5"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'dtk5'}>DTK5 (1994)</label
-									>
-
-									<input hidden type="radio" id="raster_otm" bind:group={raster_type} value="otm" />
-									<label
-										for="raster_otm"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'otm'}>OpenTopoMap</label
-									>
-
-									<input hidden type="radio" id="raster_osm" bind:group={raster_type} value="osm" />
-									<label
-										for="raster_osm"
-										class="p-2"
-										class:variant-filled-primary={raster_type == 'osm'}>OpenStreetMap</label
-									>
-
-									<input hidden type="radio" id="raster_brez" bind:group={raster_type} value="" />
-									<label
-										for="raster_brez"
-										class="p-2"
-										class:variant-filled-primary={raster_type == ''}>Brez</label
-									>
-								</div>
-
-								{#if raster_type === 'osm' || raster_type === 'otm'}
-									<label for="zoom_adjust">
-										<h3 class="h3">Nivo podrobnosti</h3>
-									</label>
-									<div class="card p-4">
-										<p>
-											<iconify-icon icon="material-symbols:info-outline"></iconify-icon>
-											Ta nastavitev vpliva na nivo podrobnosti karte. Z večjim nivojem podrobnosti je
-											vidnih več podatkov, vendar postanejo manjši, oz. manj berljivi. Podobno kot približevanje
-											na spletnih zemljevidih.
-										</p>
-									</div>
-									<div class="btn-group variant-soft flex-wrap items-stretch">
-										<input
-											hidden
-											type="radio"
-											id="zoom_adjust_0"
-											bind:group={zoom_adjust}
-											value={0}
-										/>
-										<label
-											for="zoom_adjust_0"
-											class="p-2"
-											class:variant-filled-primary={zoom_adjust == 0}>Navadno</label
-										>
-										<input
-											hidden
-											type="radio"
-											id="zoom_adjust_1"
-											bind:group={zoom_adjust}
-											value={1}
-										/>
-										<label
-											for="zoom_adjust_1"
-											class="p-2"
-											class:variant-filled-primary={zoom_adjust == 1}>Bolj natančno</label
-										>
-										<input
-											hidden
-											type="radio"
-											id="zoom_adjust--1"
-											bind:group={zoom_adjust}
-											value={-1}
-										/>
-										<label
-											for="zoom_adjust--1"
-											class="p-2"
-											class:variant-filled-primary={zoom_adjust == -1}>Manj natančno</label
-										>
-									</div>
-								{/if}
-
-								{#if raster_type === 'dtk5' || raster_type === 'dtk10'}
-									<div class="card p-4">
-										<p>
-											<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-											Ta sloj ne pokriva celotno območje Slovenije. Mogoče izdelava karte na tem območju
-											ne bo mogoča!
-										</p>
-									</div>
-								{/if}
-
-								<h3 class="h3">Koordinatni sistemi</h3>
-								{#if !raster_managed_epsg}
-									<div>
-										<label for="epsg">Koordinatni sistem karte</label>
-										<div class="btn-group variant-soft flex-wrap items-stretch">
-											<input
-												hidden
-												type="radio"
-												id="epsg_d96_tm"
-												bind:group={epsg}
-												value="EPSG:3794"
-											/>
-											<label
-												for="epsg_d96_tm"
-												class="p-2"
-												class:variant-filled-primary={epsg == 'EPSG:3794'}>D96/TM (EPSG:3794)</label
-											>
-											<input
-												hidden
-												type="radio"
-												id="epsg_d48_gk"
-												bind:group={epsg}
-												value="EPSG:3912"
-											/>
-											<label
-												for="epsg_d48_gk"
-												class="p-2"
-												class:variant-filled-primary={epsg == 'EPSG:3912'}>D48/GK (EPSG:3912)</label
-											>
-											<input
-												hidden
-												type="radio"
-												id="epsg_slovenia_1996"
-												bind:group={epsg}
-												value="EPSG:8687"
-											/>
-											<label
-												for="epsg_slovenia_1996"
-												class="p-2"
-												class:variant-filled-primary={epsg == 'EPSG:8687'}
-												>Slovenia 1996/ UTM zone 33N (EPSG:8687)</label
-											>
-											<input
-												hidden
-												type="radio"
-												id="epsg_wgs_84"
-												bind:group={epsg}
-												value="EPSG:32633"
-											/>
-											<label
-												for="epsg_wgs_84"
-												class="p-2"
-												class:variant-filled-primary={epsg == 'EPSG:32633'}
-												>WGS 84/ UTM zone 33N (EPSG:32633)</label
-											>
-											<input hidden type="radio" id="epsg_brez" bind:group={epsg} value="Brez" />
-											<label
-												for="epsg_brez"
-												class="p-2"
-												class:variant-filled-primary={epsg == 'Brez'}>Brez</label
-											>
-										</div>
-									</div>
-								{:else}
-									<p>Ko je izbran DTK25, je koordinatni sistem karte vedno D48/GK (EPSG:3912)</p>
-								{/if}
-
-								<h3 class="h3">WGS84 na robu</h3>
-								<div>
-									<label for="edge_wgs84">
-										<p>
-											WGS84 koordinatni sistem na robu {edge_wgs84 ? 'vklopljen' : 'izklopljen'}
-										</p>
-										<div>
-											<SlideToggle
-												name="edge_wgs84"
-												bind:checked={edge_wgs84}
-												rounded="rounded-none"
-												size="sm"
-												active="bg-primary-500"
-											/>
-										</div>
-									</label>
-								</div>
-							</div>
-						</svelte:fragment>
-					</AccordionItem>
-					<Reambulation
-						{map_w}
-						{map_s}
-						{map_e}
-						{map_n}
-						{epsg}
-						{raster_type}
-						{zoom_adjust}
-						{map_size_w_m}
-						{map_size_h_m}
-						bind:reambulation_layers
-					/>
-					<ControlPoints
-						bind:map_w
-						bind:map_s
-						bind:map_e
-						bind:map_n
-						{epsg}
-						{raster_type}
-						{zoom_adjust}
-						{map_size_w_m}
-						{map_size_h_m}
-						{inside_border}
-						{naslov1}
-						bind:preview_correct
-						bind:clear_preview={clear_map_preview}
-					/>
+					<AdvancedSettings />
+					<Reambulation bind:reambulation_layers />
+					<ControlPoints {naslov1} bind:preview_correct bind:clear_preview={clear_map_preview} />
 				</Accordion>
 			</div>
 
@@ -715,7 +442,7 @@
 							>
 						</div>
 					{/await}
-				{:else if inside_border === false}
+				{:else if $map_settings.inside_border === false}
 					<div class="variant-filled-error text-center">
 						<p>
 							<iconify-icon icon="material-symbols:error"></iconify-icon>Karta je izven območja

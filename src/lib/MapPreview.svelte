@@ -7,6 +7,7 @@
 	import { get_cp_name } from '$lib';
 	import { onDestroy } from 'svelte';
 	import RequestProgressBar from './RequestProgressBar.svelte';
+	import { map_settings, base_request } from './map_settings';
 	import {
 		control_points,
 		cp_settings,
@@ -15,16 +16,14 @@
 		type ControlPoint
 	} from './control_points';
 
-	export let map_w: number;
-	export let map_s: number;
-	export let map_e: number;
-	export let map_n: number;
-	export let epsg: string;
-	export let raster_type: RasterType;
-	export let zoom_adjust: number;
-	export let map_size_w_m: number;
-	export let map_size_h_m: number;
-	export let inside_border: boolean;
+	let map_w: number;
+	let map_s: number;
+	let map_e: number;
+	let map_n: number;
+	let epsg: string;
+	let raster_type: RasterType;
+	let zoom_adjust: number;
+	$: ({ map_w, map_s, map_e, map_n, epsg, raster_type, zoom_adjust } = $base_request);
 	export let preview_correct: boolean;
 
 	export let clear_preview: () => void;
@@ -163,17 +162,7 @@
 			return;
 		}
 		preview_promise = (async () => {
-			const fd = FormatMapPreviewRequest({
-				map_w,
-				map_s,
-				map_e,
-				map_n,
-				epsg,
-				raster_type,
-				zoom_adjust,
-				map_size_w_m,
-				map_size_h_m
-			});
+			const fd = FormatMapPreviewRequest($base_request);
 			const preflight = await fetch('/api/map_preview?preflight=true', {
 				method: 'POST',
 				body: fd
@@ -335,7 +324,7 @@
 				>
 			</div>
 		{/await}
-	{:else if inside_border}
+	{:else if $map_settings.inside_border}
 		{#if !preview_correct}
 			<button
 				class="btn variant-filled-primary w-fit self-center"

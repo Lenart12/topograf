@@ -27,7 +27,7 @@
 	export let map_s: number;
 	export let map_w: number;
 
-	export let inside_border: boolean;
+	export let inside_border: boolean | undefined;
 	export let ask_before_moving: boolean = false;
 
 	const dispatch = createEventDispatcher();

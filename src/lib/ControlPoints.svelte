@@ -4,7 +4,7 @@
 	import { Accordion, AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import MapPreview from '$lib/MapPreview.svelte';
 	import { get_cp_name } from '$lib';
-	import type { RasterType } from '$lib/api/dto';
+	import { map_settings } from '$lib/map_settings';
 	import {
 		control_points,
 		cp_settings,
@@ -15,16 +15,6 @@
 		control_points_json
 	} from '$lib/control_points';
 
-	export let map_w: number;
-	export let map_s: number;
-	export let map_e: number;
-	export let map_n: number;
-	export let epsg: string;
-	export let raster_type: RasterType;
-	export let zoom_adjust: number;
-	export let map_size_w_m: number;
-	export let map_size_h_m: number;
-	export let inside_border: boolean;
 	export let preview_correct: boolean;
 	export let clear_preview: () => void;
 	export let naslov1: string;
@@ -38,7 +28,8 @@
 		const json = JSON.parse(await input.files[0].text());
 
 		if (json.bounds) {
-			[map_w, map_s, map_e, map_n] = json.bounds;
+			const [map_w, map_s, map_e, map_n] = json.bounds;
+			$map_settings = { ...$map_settings, map_w, map_s, map_e, map_n };
 			await tick();
 			await update_preview();
 		}
@@ -57,21 +48,7 @@
 		</h3>
 	</svelte:fragment>
 	<svelte:fragment slot="content">
-		<MapPreview
-			{map_w}
-			{map_s}
-			{map_e}
-			{map_n}
-			{epsg}
-			{raster_type}
-			{zoom_adjust}
-			{map_size_w_m}
-			{map_size_h_m}
-			{inside_border}
-			bind:preview_correct
-			bind:update_preview
-			bind:clear_preview
-		/>
+		<MapPreview bind:preview_correct bind:update_preview bind:clear_preview />
 		<div class="flex flex-col gap-2 my-8">
 			<Accordion regionControl="variant-soft" regionPanel="variant-soft">
 				<AccordionItem open>
@@ -407,7 +384,12 @@
 					<button
 						class="btn variant-filled-primary"
 						on:click={() => {
-							const json = control_points_json([map_w, map_s, map_e, map_n]);
+							const json = control_points_json([
+								$map_settings.map_w,
+								$map_settings.map_s,
+								$map_settings.map_e,
+								$map_settings.map_n
+							]);
 							const blob = new Blob([json], { type: 'application/json' });
 							const url = URL.createObjectURL(blob);
 							const a = document.createElement('a');

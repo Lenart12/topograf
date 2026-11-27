@@ -1,34 +1,17 @@
 <script lang="ts">
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
-	import { type RasterType, FormatMapReambulationRequest } from '$lib/api/dto';
+	import { FormatMapReambulationRequest } from '$lib/api/dto';
+	import { base_request } from '$lib/map_settings';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 
-	export let map_w: number;
-	export let map_s: number;
-	export let map_e: number;
-	export let map_n: number;
-	export let epsg: string;
-	export let raster_type: RasterType;
-	export let zoom_adjust: number;
-	export let map_size_w_m: number;
-	export let map_size_h_m: number;
 	export let reambulation_layers: FileList;
 
 	let progress_id: string;
 	let download: { url: string; name: string } | undefined;
 	let get_reambulation_layers_promise: Promise<string>;
 	function get_reambulation_layers() {
-		const fd = FormatMapReambulationRequest({
-			map_w,
-			map_s,
-			map_e,
-			map_n,
-			epsg,
-			raster_type,
-			zoom_adjust,
-			map_size_w_m,
-			map_size_h_m
-		});
+		const req = $base_request;
+		const fd = FormatMapReambulationRequest(req);
 
 		get_reambulation_layers_promise = (async () => {
 			download = undefined;
@@ -48,7 +31,7 @@
 			const zip_blob = new Blob([await response.blob()], { type: 'application/zip' });
 			download = {
 				url: URL.createObjectURL(zip_blob),
-				name: `reambulacija.${map_w}_${map_s}_${map_e}_${map_n}.zip`
+				name: `reambulacija.${req.map_w}_${req.map_s}_${req.map_e}_${req.map_n}.zip`
 			};
 			return 'Reambulacijski sloji so bili uspešno ustvarjeni.';
 		})();

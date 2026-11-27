@@ -1,0 +1,269 @@
+<script lang="ts">
+	import { AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
+	import { map_settings } from '$lib/map_settings';
+
+	$: raster_managed_epsg = $map_settings.raster_type === 'dtk25';
+</script>
+
+<AccordionItem>
+	<svelte:fragment slot="summary">
+		<h3 class="h3">
+			Napredne nastavitve <iconify-icon icon="material-symbols:settings-outline"></iconify-icon>
+		</h3>
+	</svelte:fragment>
+	<svelte:fragment slot="content">
+		<div class="space-y-2">
+			<label for="raster_layer">
+				<h3 class="h3">Rasterski sloj</h3>
+			</label>
+			<div class="btn-group variant-soft flex-wrap items-stretch">
+				<input
+					hidden
+					type="radio"
+					id="raster_dtk50"
+					bind:group={$map_settings.raster_type}
+					value="dtk50"
+				/>
+				<label
+					for="raster_dtk50"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'dtk50'}
+					>DTK50 (2017-2025)</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_dtk25"
+					bind:group={$map_settings.raster_type}
+					value="dtk25"
+				/>
+				<label
+					for="raster_dtk25"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'dtk25'}>DTK25 (1996)</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_dtk10"
+					bind:group={$map_settings.raster_type}
+					value="dtk10"
+				/>
+				<label
+					for="raster_dtk10"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'dtk10'}>DTK10 (1994)</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_dtk5"
+					bind:group={$map_settings.raster_type}
+					value="dtk5"
+				/>
+				<label
+					for="raster_dtk5"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'dtk5'}>DTK5 (1994)</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_otm"
+					bind:group={$map_settings.raster_type}
+					value="otm"
+				/>
+				<label
+					for="raster_otm"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'otm'}>OpenTopoMap</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_osm"
+					bind:group={$map_settings.raster_type}
+					value="osm"
+				/>
+				<label
+					for="raster_osm"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'osm'}>OpenStreetMap</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_brez"
+					bind:group={$map_settings.raster_type}
+					value=""
+				/>
+				<label
+					for="raster_brez"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == ''}>Brez</label
+				>
+			</div>
+
+			{#if $map_settings.raster_type === 'osm' || $map_settings.raster_type === 'otm'}
+				<label for="zoom_adjust">
+					<h3 class="h3">Nivo podrobnosti</h3>
+				</label>
+				<div class="card p-4">
+					<p>
+						<iconify-icon icon="material-symbols:info-outline"></iconify-icon>
+						Ta nastavitev vpliva na nivo podrobnosti karte. Z večjim nivojem podrobnosti je vidnih več
+						podatkov, vendar postanejo manjši, oz. manj berljivi. Podobno kot približevanje na spletnih
+						zemljevidih.
+					</p>
+				</div>
+				<div class="btn-group variant-soft flex-wrap items-stretch">
+					<input
+						hidden
+						type="radio"
+						id="zoom_adjust_0"
+						bind:group={$map_settings.zoom_adjust}
+						value={0}
+					/>
+					<label
+						for="zoom_adjust_0"
+						class="p-2"
+						class:variant-filled-primary={$map_settings.zoom_adjust == 0}>Navadno</label
+					>
+					<input
+						hidden
+						type="radio"
+						id="zoom_adjust_1"
+						bind:group={$map_settings.zoom_adjust}
+						value={1}
+					/>
+					<label
+						for="zoom_adjust_1"
+						class="p-2"
+						class:variant-filled-primary={$map_settings.zoom_adjust == 1}>Bolj natančno</label
+					>
+					<input
+						hidden
+						type="radio"
+						id="zoom_adjust--1"
+						bind:group={$map_settings.zoom_adjust}
+						value={-1}
+					/>
+					<label
+						for="zoom_adjust--1"
+						class="p-2"
+						class:variant-filled-primary={$map_settings.zoom_adjust == -1}>Manj natančno</label
+					>
+				</div>
+			{/if}
+
+			{#if $map_settings.raster_type === 'dtk5' || $map_settings.raster_type === 'dtk10'}
+				<div class="card p-4">
+					<p>
+						<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+						Ta sloj ne pokriva celotno območje Slovenije. Mogoče izdelava karte na tem območju ne bo
+						mogoča!
+					</p>
+				</div>
+			{/if}
+
+			<h3 class="h3">Koordinatni sistemi</h3>
+			{#if !raster_managed_epsg}
+				<div>
+					<label for="epsg">Koordinatni sistem karte</label>
+					<div class="btn-group variant-soft flex-wrap items-stretch">
+						<input
+							hidden
+							type="radio"
+							id="epsg_d96_tm"
+							bind:group={$map_settings.epsg}
+							value="EPSG:3794"
+						/>
+						<label
+							for="epsg_d96_tm"
+							class="p-2"
+							class:variant-filled-primary={$map_settings.epsg == 'EPSG:3794'}
+							>D96/TM (EPSG:3794)</label
+						>
+						<input
+							hidden
+							type="radio"
+							id="epsg_d48_gk"
+							bind:group={$map_settings.epsg}
+							value="EPSG:3912"
+						/>
+						<label
+							for="epsg_d48_gk"
+							class="p-2"
+							class:variant-filled-primary={$map_settings.epsg == 'EPSG:3912'}
+							>D48/GK (EPSG:3912)</label
+						>
+						<input
+							hidden
+							type="radio"
+							id="epsg_slovenia_1996"
+							bind:group={$map_settings.epsg}
+							value="EPSG:8687"
+						/>
+						<label
+							for="epsg_slovenia_1996"
+							class="p-2"
+							class:variant-filled-primary={$map_settings.epsg == 'EPSG:8687'}
+							>Slovenia 1996/ UTM zone 33N (EPSG:8687)</label
+						>
+						<input
+							hidden
+							type="radio"
+							id="epsg_wgs_84"
+							bind:group={$map_settings.epsg}
+							value="EPSG:32633"
+						/>
+						<label
+							for="epsg_wgs_84"
+							class="p-2"
+							class:variant-filled-primary={$map_settings.epsg == 'EPSG:32633'}
+							>WGS 84/ UTM zone 33N (EPSG:32633)</label
+						>
+						<input
+							hidden
+							type="radio"
+							id="epsg_brez"
+							bind:group={$map_settings.epsg}
+							value="Brez"
+						/>
+						<label
+							for="epsg_brez"
+							class="p-2"
+							class:variant-filled-primary={$map_settings.epsg == 'Brez'}>Brez</label
+						>
+					</div>
+				</div>
+			{:else}
+				<p>Ko je izbran DTK25, je koordinatni sistem karte vedno D48/GK (EPSG:3912)</p>
+			{/if}
+
+			<h3 class="h3">WGS84 na robu</h3>
+			<div>
+				<label for="edge_wgs84">
+					<p>
+						WGS84 koordinatni sistem na robu {$map_settings.edge_wgs84 ? 'vklopljen' : 'izklopljen'}
+					</p>
+					<div>
+						<SlideToggle
+							name="edge_wgs84"
+							bind:checked={$map_settings.edge_wgs84}
+							rounded="rounded-none"
+							size="sm"
+							active="bg-primary-500"
+						/>
+					</div>
+				</label>
+			</div>
+		</div>
+	</svelte:fragment>
+</AccordionItem>
