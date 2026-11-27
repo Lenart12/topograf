@@ -1007,9 +1007,7 @@
 												</div>
 
 												<div class="flex flex-row gap-2">
-													<label for="cp_line_start_offset"
-														>Odmik začetka povezave med KT (mm)</label
-													>
+													<label for="cp_line_start_offset">Razmik med povezavo in KT (mm)</label>
 													<input
 														class="w-auto input variant-soft"
 														id="cp_line_start_offset"
