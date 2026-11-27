@@ -1,5 +1,12 @@
 <script lang="ts">
-	import type { Map, LatLng, LatLngLiteral, LatLngTuple, DivIconOptions } from 'leaflet';
+	import type {
+		Map,
+		LatLng,
+		LatLngLiteral,
+		LatLngTuple,
+		DivIconOptions,
+		PolylineOptions
+	} from 'leaflet';
 	import LeafletMap from './LeafletMap.svelte';
 	import type { ControlPoint, GetMapOptions } from './types';
 	import { type ControlPointOptions, FormatMapPreviewRequest, type RasterType } from './api/dto';
@@ -170,10 +177,8 @@
 		await tick();
 	};
 
-	function create_cp_line(from: LatLngTuple, to: LatLngTuple, col: string) {
-		return L.polyline([from, to], {
-			color: col
-		}).addTo(map);
+	function create_cp_line(from: LatLngTuple, to: LatLngTuple, style: PolylineOptions) {
+		return L.polyline([from, to], style).addTo(map);
 	}
 
 	async function update_checkpoints(src: string, control_points: ControlPoint[]) {
@@ -219,6 +224,7 @@
 
 		// Link control points
 		control_points.forEach((cp, i) => {
+			let next_cp = control_points[(i + 1) % cp_count];
 			if (!cp.options.connect_next) {
 				if (cp.line_to_next) cp.line_to_next.remove();
 				cp.line_to_next = null;
@@ -227,14 +233,20 @@
 
 			if (cp_count < 2 || (cp_count == 2 && i == 1)) return;
 
-			let next_cp = control_points[(i + 1) % cp_count];
 			if (!next_cp) return;
 
 			const line_from = [cp.options.n, cp.options.e] as LatLngTuple;
 			const line_to = [next_cp.options.n, next_cp.options.e] as LatLngTuple;
+			// Lines to or from skipped points are not printed, show them faded
+			const skipped = cp.options.kind === 'skip' || next_cp.options.kind === 'skip';
+			const line_style = {
+				color: cp.options.color_line,
+				opacity: skipped ? 0.5 : 1,
+				dashArray: skipped ? '6 6' : undefined
+			};
 
 			if (!cp.line_to_next) {
-				cp.line_to_next = create_cp_line(line_from, line_to, cp.options.color_line);
+				cp.line_to_next = create_cp_line(line_from, line_to, line_style);
 				return;
 			}
 
@@ -242,7 +254,7 @@
 				cp.line_to_next.addTo(map);
 			}
 
-			cp.line_to_next.setStyle({ color: cp.options.color_line });
+			cp.line_to_next.setStyle(line_style);
 			const latlngs = cp.line_to_next.getLatLngs() as LatLng[];
 			if (
 				latlngs[0].lat !== line_from[0] ||
@@ -471,18 +483,38 @@
 		<div bind:this={cp_container}>
 			{#each control_points as cp (cp.id)}
 				<div class="kt-marker" bind:this={cp.marker_html}>
-					<svg
-						width="2em"
-						viewBox="0 0 14 20"
-						xmlns="http://www.w3.org/2000/svg"
-						style:color={cp.options.color}
-					>
-						<path
-							fill="currentColor"
-							d="M7 9.5A2.5 2.5 0 0 1 4.5 7 2.5 2.5 0 0 1 7 4.5 2.5 2.5 0 0 1 9.5 7 2.5 2.5 0 0 1 7 9.5M7 0a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7"
-						/>
+					<svg width="3em" viewBox="-12 -12 24 24" xmlns="http://www.w3.org/2000/svg">
+						{#if cp.options.kind === 'circle'}
+							<circle r="9" fill="none" stroke={cp.options.color} stroke-width="2" />
+							<circle r="1.5" fill={cp.options.color} />
+						{:else if cp.options.kind === 'triangle'}
+							<polygon
+								points="0,-10 8.66,5 -8.66,5"
+								fill="none"
+								stroke={cp.options.color}
+								stroke-width="2"
+							/>
+							<circle r="1.5" fill={cp.options.color} />
+						{:else if cp.options.kind === 'dot'}
+							<circle r="2.5" fill={cp.options.color} />
+						{:else if cp.options.kind === 'point'}
+							<!-- Not printed, the lines meet here; small joint so it can be dragged -->
+							<circle r="2" fill={cp.options.color_line} />
+						{:else}
+							<!-- Not printed, together with its lines; faded so it can still be edited -->
+							<circle
+								r="9"
+								fill="none"
+								stroke={cp.options.color}
+								stroke-width="2"
+								stroke-dasharray="3 3"
+								opacity="0.5"
+							/>
+						{/if}
 					</svg>
-					<span class="kt-label whitespace-nowrap">{get_cp_name(cp, control_points)}</span>
+					<span class="kt-label whitespace-nowrap" class:opacity-50={cp.options.kind === 'skip'}
+						>{get_cp_name(cp, control_points)}</span
+					>
 				</div>
 			{/each}
 		</div>
@@ -499,13 +531,18 @@
 
 	.kt-marker {
 		position: absolute;
-		transform: translate(-50%, -100%);
+		transform: translate(-50%, -50%);
+	}
+
+	.kt-marker svg {
+		display: block;
+		filter: drop-shadow(0 0 1px white);
 	}
 
 	.kt-label {
 		position: absolute;
-		top: 75%;
-		left: 75%;
+		top: 60%;
+		left: 85%;
 		color: white;
 		text-shadow: 0 0 0.3em black;
 	}

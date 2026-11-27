@@ -1019,8 +1019,8 @@
 														<option value="circle">Krog</option>
 														<option value="triangle">Trikotnik</option>
 														<option value="dot">Pika</option>
-														<option value="point">Točka</option>
-														<option value="skip">Preskoči</option>
+														<option value="point">Lomna točka</option>
+														<option value="skip">Skrita</option>
 													</select>
 													<button
 														class="btn btn-sm variant-soft"
@@ -1207,8 +1207,8 @@
 																<option value="circle">Krog</option>
 																<option value="triangle">Trikotnik</option>
 																<option value="dot">Pika</option>
-																<option value="point">Točka</option>
-																<option value="skip">Preskoči</option>
+																<option value="point">Lomna točka</option>
+																<option value="skip">Skrita</option>
 															</select>
 														</div>
 
