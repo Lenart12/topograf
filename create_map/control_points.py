@@ -7,7 +7,7 @@ from matplotlib.ticker import MaxNLocator
 import pyproj
 import rasterio.plot
 import shapely
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec
 from dmv import get_world_height
@@ -193,20 +193,9 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
             labels[i] = place_label(i, [box for j, (_, _, box) in labels.items() if j != i])
 
     def draw_name(x, y, anchor, name, color):
-        if control_point_settings.cp_name_shadow:
-            # Create a blurred shadow of the text
-            text_size = cp_font.getbbox(name, anchor='lt')
-            blur_radius = 30
-            img_blur = Image.new('L', (text_size[2] + blur_radius * 2, text_size[3] + blur_radius * 2))
-            draw_blur = ImageDraw.Draw(img_blur)
-            draw_blur.text((blur_radius, blur_radius), name, fill='white', font=cp_font, anchor='lt')
-            img_blur = img_blur.filter(ImageFilter.GaussianBlur(blur_radius/2))
-            dst_box = cp_font.getbbox(name, anchor=anchor)
-            img_shadow = Image.new('L', img_blur.size, 128)
-            cp_img.paste(img_shadow, (int(x - blur_radius + dst_box[0]), int(y - blur_radius + dst_box[1])), mask=img_blur)
-
-        # Draw the text
-        cp_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font)
+        # Optional thin white outline keeps the name readable on dark map detail
+        outline_px = int(m_to_px(0.00025)) if control_point_settings.cp_name_shadow else 0
+        cp_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font, stroke_width=outline_px, stroke_fill='white')
 
     for i in pt.over_range(0, 0.5, visible):
         cp = control_points[i]

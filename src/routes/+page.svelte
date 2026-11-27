@@ -56,7 +56,7 @@
 	$: raster_managed_epsg = raster_type === 'dtk25';
 
 	let control_points_size: number = 3;
-	let cp_name_shadow: boolean = false;
+	let cp_name_shadow: boolean = true;
 	let cp_line_start_offset: number = 0;
 	let cp_font: ControlPointFont = 'sans';
 	let cp_default_kind: string = 'auto';
@@ -977,7 +977,7 @@
 
 												<div class="flex flex-row gap-2">
 													<div class="flex flex-row gap-2 items-center">
-														<label for="cp_name_shadow">Senčenje v ozadju imena KT</label>
+														<label for="cp_name_shadow">Bela obroba imena KT</label>
 														<SlideToggle
 															name="cp_name_shadow"
 															bind:checked={cp_name_shadow}
