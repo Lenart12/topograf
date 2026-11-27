@@ -1,0 +1,170 @@
+<script lang="ts">
+	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
+
+	let navodila_open = false;
+</script>
+
+<Accordion regionControl="variant-soft" regionPanel="variant-soft">
+	<AccordionItem bind:open={navodila_open}>
+		<svelte:fragment slot="summary">
+			<h3 class="h3">
+				Navodila in informacije <iconify-icon icon="material-symbols:help"></iconify-icon>
+			</h3>
+			(Klikni tu za {!navodila_open ? 'razširitev' : 'skritje'})
+		</svelte:fragment>
+		<svelte:fragment slot="content">
+			<div class="space-y-4">
+				<ol class="list-decimal pl-6 space-y-1">
+					<li>Na zemljevidu izberi območje karte.</li>
+					<li>
+						V odseku <i>Postavitev</i> izberi velikost papirja, postavitev in merilo, v odseku
+						<i>Označbe</i> pa naslov in logotipa.
+					</li>
+					<li>
+						Po želji v odsekih <i>Napredne nastavitve</i>, <i>Reambulacija</i> in
+						<i>Kontrolne točke</i> izberi rasterski sloj in mrežo, dodaj svoje popravke ali vriši kontrolne
+						točke.
+					</li>
+					<li>
+						Klikni <i>Ustvari karto</i>. Ko je karta pripravljena, se odpre v novem zavihku, kjer jo
+						lahko preneseš ali deliš povezavo do nje. Karte ne hranimo trajno.
+					</li>
+				</ol>
+
+				<div>
+					<h4 class="h4">Zemljevid</h4>
+					<p>
+						Na računalniku zemljevid premikaš z miško, povečuješ pa z vrtenjem kolesca ob držanju
+						tipke CTRL (CMD na Macu). Na telefonu ga premikaš in povečuješ z dvema prstoma.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Izbira območja</h4>
+					<p>
+						Klikni na zemljevid, da postaviš sredino karte, nato jo premikaš tako, da povlečeš
+						sredinsko oznako. Črn okvir prikazuje območje, ki bo na karti. Koordinate sredine lahko
+						vpišeš tudi ročno v odseku <i>Postavitev</i>.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Meja podatkov</h4>
+					<p>
+						Rdeča črta označuje mejo listov DTK50. Če okvir sega čez njo, se okvir obarva rdeče in
+						karte ni mogoče ustvariti. Sivi pas ob notranji strani meje je del listov, a brez
+						podatkov. Karta je pravokotna v koordinatnem sistemu D96/TM, zato okvir na zemljevidu ni
+						povsem poravnan s smerjo sever–jug.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Velikost in merilo</h4>
+					<p>
+						Izbereš lahko A5, A4, A3 ali velikost po meri (širina 14–100 cm, višina 10–100 cm) ter
+						ležečo ali pokončno postavitev. Večje merilo (npr. 1:10000) pomeni manjše območje z več
+						podrobnostmi. Na papirju, ožjem od 20 cm, je naslov v svoji vrstici nad merilom in viri,
+						zato je sama karta nekoliko nižja.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Označbe</h4>
+					<p>
+						Naslov ima lahko eno ali dve vrstici in je na sredini pod karto. Levo in desno od njega
+						lahko dodaš sliko (npr. logotip rodu ali tekmovanja). Dodatna vrstica se izpiše spodaj
+						desno, pod viri.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Rasterski sloj</h4>
+					<p>V odseku <i>Napredne nastavitve</i> izbereš podlago karte:</p>
+					<ul class="list-disc pl-6 space-y-1">
+						<li>
+							<b>DTK50</b> je najnovejša državna topografska karta in pokriva vso Slovenijo.
+						</li>
+						<li>
+							<b>DTK25, DTK10 in DTK5</b> so starejše in podrobnejše karte. DTK10 in DTK5 ne
+							pokrivata vse Slovenije. (Pravilna označba za DTK10 in DTK5 je pravzaprav <i>TTN10</i>
+							oz. <i>TTN5</i>)
+						</li>
+						<li>
+							<b>Lidar senčenje (PAS)</b> prikazuje relief, <b>ortofoto (POF)</b> pa letalski posnetek.
+						</li>
+						<li>
+							<b>OpenTopoMap in OpenStreetMap</b> sta prosti spletni karti. Pri njiju lahko nastaviš
+							tudi nivo podrobnosti.
+						</li>
+						<li><b>Brez</b> izriše samo mrežo in označbe na belem papirju.</li>
+					</ul>
+					<p class="mt-2">
+						Z <i>mešanjem lidar senčenja</i> lahko kateremukoli sloju dodaš senčen relief, kar poudari
+						obliko terena.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Mreža in rob</h4>
+					<p>
+						Koordinatni sistem karte določa kilometrsko mrežo in koordinate ob robu. Pri DTK25 je
+						vedno D48/GK, kot na izvirni karti. Z izbiro <i>Brez</i> mreže ni. Okvir s koordinatami WGS84
+						na robu lahko izklopiš. Brez mreže ali brez okvirja WGS84 je karta večja, ker potrebuje manj
+						roba.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Predogled in kontrolne točke</h4>
+					<p>
+						V odseku <i>Kontrolne točke</i> klikni <i>Ustvari predogled</i>, da vidiš, kako bo karta
+						izgledala. Če nato spremeniš območje ali velikost, se pokaže opozorilo, da predogled ni
+						več aktualen.
+					</p>
+					<p class="mt-2">
+						S klikom na zemljevid predogleda dodaš kontrolno točko, s povlekom jo premakneš. Točke
+						se samodejno imenujejo START, KT1, KT2 … in FINISH, lahko pa jim določiš svoje ime,
+						vrsto, barvo in povezavo z naslednjo točko. Točke lahko izvoziš v datoteko JSON in jih
+						kasneje znova uvoziš. Ob karti se ustvari tudi PDF z izrezi okolice vsake točke.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Reambulacija</h4>
+					<p>
+						Če želiš karto popraviti ali dopolniti (npr. nove poti), prenesi reambulacijske sloje,
+						nanje nariši popravke v urejevalniku slik in jih naloži nazaj. Podrobna navodila so v
+						odseku <i>Reambulacija</i>.
+					</p>
+				</div>
+
+				<div>
+					<h4 class="h4">Ustvarjena karta</h4>
+					<p>
+						Na strani karte jo preneseš kot PDF, pripravljen za tisk v izbrani velikosti (tiskaj v
+						merilu 100 %, brez prilagajanja strani). Tam so tudi PDF kontrolnih točk, povzetek
+						nastavitev in povezava, ki jo lahko deliš. Karte ne hranimo trajno, zato si PDF shrani.
+					</p>
+				</div>
+
+				<p>
+					Vsak odsek nastavitev razširiš ali skriješ s klikom na njegov naslov, tako kot ta
+					navodila.
+				</p>
+
+				<div>
+					<h4 class="h4">Pogoji uporabe</h4>
+					<p>
+						Ustvarjene karte lahko prosto uporabljaš, tiskaš in deliš, ne smeš pa odstraniti ali
+						spremeniti navedbe virov in avtorstva na karti.
+					</p>
+					<p class="mt-2">
+						Orodje in karte so na voljo brez kakršnega koli jamstva. Za točnost, popolnost in
+						aktualnost podatkov ne odgovarjamo, prav tako ne za škodo, ki bi nastala zaradi njihove
+						uporabe. Na terenu se ne zanašaj samo na karto.
+					</p>
+				</div>
+			</div>
+		</svelte:fragment>
+	</AccordionItem>
+</Accordion>

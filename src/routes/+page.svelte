@@ -3,6 +3,7 @@
 	import { debounce } from 'ts-debounce';
 	import CoordSelector from '$lib/CoordSelector.svelte';
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
+	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { control_points, control_points_json } from '$lib/control_points';
 	import type { PageData } from './$types';
@@ -80,8 +81,6 @@
 		})();
 	}
 
-	let navodila_open = false;
-
 	let title_edited = false;
 	let suggested_title = '';
 
@@ -152,48 +151,7 @@
 			</div>
 
 			<div class="px-4 mt-4">
-				<Accordion regionControl="variant-soft" regionPanel="variant-soft">
-					<AccordionItem bind:open={navodila_open}>
-						<svelte:fragment slot="summary">
-							<h3 class="h3">
-								Navodila <iconify-icon icon="material-symbols:help"></iconify-icon>
-							</h3>
-							(Klikni tu za {!navodila_open ? 'razširitev' : 'skritje'})
-						</svelte:fragment>
-						<svelte:fragment slot="content">
-							<p class="lead">
-								Na zemljevidu izberi želeno območje in nastavitve karte. Klikni na gumb "Ustvari
-								karto" in počakaj na rezultat. Ko je karta pripravljena, se bo odprl nov zavihek s
-								tvojo karto in tudi pojavil gumb za ogled karte. Če si po ogledu zavovoljen, lahko
-								karto potem preneseš ali deliš povezavo do nje, vendar ne računaj na to, da bo
-								ostala dostopna za vedno.
-
-								<br /><br />
-								Na računalniku lahko zemljevid premikaš z drsenjem miške in povečuješ z vrtenjem kolesca
-								ob držanju tipke CTRL oz. CMD. Na mobilnih napravah lahko zemljevid premikaš in povečaš
-								samo s potezo dveh prstov.
-
-								<br /><br />
-								Izrez izbereš tako, da klikneš na zemljevid kjer ga bo centriralo na izbrano lokacijo.
-								Potem ga lahko premikaš s premikom miške med držanjem klika na sredinsko oznako. Tvoja
-								izbira bo označena s črnim okvirjem, ki prikazuje izrez karte. Poleg tega je v odseku
-								<i>Postavitev</i> možen tudi vnos koordinat sredine izbranega izreza.
-
-								<br /><br />
-								Območje vseh listov DTK50 je označeno z rdečo črto. Če je izrez izven območja DTK50,
-								se prikazuje opozorilo. Na notranji strani roba tega območja je s sivo obarvano območje,
-								ki na DTK50 nima podatkov, vendar je še vedno na listih. Ker ima DTK50 drug koordinatni
-								sistem (D96/TM) kot zemljevid, na kateri izbiraš izrez, se bo izrez raztegnil tako, da
-								bo pravokoten v TM koordinatnih sistemih. Zato njegov črn okvir ne bo izgledal čisto
-								poravnan glede na zemljevid.
-
-								<br /><br />
-								V nastavitvah je več odsekov, ki vplivajo na izgled karte. Vsakega se lahko razširi in
-								skrije s klikom na naslov odseka, tako kot ta navodila.
-							</p>
-						</svelte:fragment>
-					</AccordionItem>
-				</Accordion>
+				<Instructions />
 				<div class="mt-2">
 					<CoordSelector
 						bind:map_center_e
