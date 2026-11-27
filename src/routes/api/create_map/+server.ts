@@ -41,7 +41,7 @@ export async function POST(event) {
 
   const maps_folder = `${TEMP_FOLDER}/maps`;
   if (!fs.existsSync(maps_folder)) await fs.promises.mkdir(maps_folder);
-  else if (fs.existsSync(`${maps_folder}/${validated.id}/map.pdf`)) {
+  else if (fs.existsSync(`${maps_folder}/${validated.id}/conf.json`)) { // conf.json is written last
     console.log(`Using cached map`);
     pt_progress(100);
     pt_message('Karta je že narejena');

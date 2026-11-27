@@ -20,7 +20,7 @@ import urllib3
 import xyzservices
 from PIL import Image, ImageChops
 import dto
-from common import logger, USE_CACHE, get_cache_dir, get_cache_index
+from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic
 from progress import ProgressTracker, NoProgress, ProgressError
 
 def get_raster_map_bounds(raster_folder: str, pt: ProgressTracker = NoProgress):
@@ -276,7 +276,7 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
 
     if raster_type in GURS_LAYERS:
         mosaic = get_raster_map_gurs(raster_folder, raster_type, bounds, pt.sub(0.1, 0.9))
-        np.save(raster_cache_fn, mosaic)
+        write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
         pt.step(1)
         logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         return mosaic
@@ -288,7 +288,7 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         }.get(raster_type, 19)
 
         mosaic = get_raster_map_tiles(raster_folder, zoom_adjust, max_zoom, bounds, pt.sub(0.1, 0.9))
-        np.save(raster_cache_fn, mosaic)
+        write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
         pt.step(1)
         logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         return mosaic
@@ -326,14 +326,11 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
     if len(selected_files) > max_files:
         raise ProgressError('Izbrano območje je preveliko')
 
-    src_files_to_mosaic = []
-    for fp in pt.over_range(0.2, 0.8, selected_files):
-        src = rasterio.open(fp)
-        src_files_to_mosaic.append(src)
-    
-    mosaic, _ = rasterio.merge.merge(src_files_to_mosaic, bounds=bounds, nodata=255)
+    with contextlib.ExitStack() as stack:
+        src_files_to_mosaic = [stack.enter_context(rasterio.open(fp)) for fp in pt.over_range(0.2, 0.8, selected_files)]
+        mosaic, _ = rasterio.merge.merge(src_files_to_mosaic, bounds=bounds, nodata=255)
     pt.step(0.9)
-    np.save(raster_cache_fn, mosaic)
+    write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
     pt.step(1)
 
     logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
@@ -361,16 +358,15 @@ def get_transform_for_image(filename: str, world_file: Optional[str], width: int
     filename = filename.removesuffix('.png')
     bounds = filename.split('-')[-1]
     bound_parts = bounds.split('_')
+    name_bounds = None
     if len(bound_parts) == 4:
         try:
-            west = float(bound_parts[0].strip())
-            south = float(bound_parts[1].strip())
-            east = float(bound_parts[2].strip())
-            north = float(bound_parts[3].strip())
+            name_bounds = [float(b.strip()) for b in bound_parts]
         except ValueError:
-            raise ProgressError(f'Neveljavne meje sloja "{layer_name}"')
+            pass # Just a name with underscores, fall back to the world file
 
-        return rasterio.transform.from_bounds(west, south, east, north, width, height)
+    if name_bounds is not None:
+        return rasterio.transform.from_bounds(*name_bounds, width, height)
     elif world_file is not None:
         try:
             with open(world_file, 'r') as f:

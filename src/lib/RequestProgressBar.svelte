@@ -27,6 +27,8 @@
           }
         }
       );
+      // 408: no change within the long-poll window (e.g. waiting in the queue), just ask again
+      if (progress_request.status === 408) continue;
       if (!progress_request.ok) {
         console.error('Progress fetch failed', progress_request);
         break;

@@ -30,20 +30,21 @@
 
 	let get_map_promise: Promise<string>;
 	function get_map() {
-		const fd = FormatMapCreateRequest({
-			...$base_request,
-			target_scale: $map_settings.target_scale,
-			edge_wgs84: $map_settings.edge_wgs84,
-			naslov1,
-			naslov2,
-			dodatno,
-			slikal: slikal ? slikal[0] : undefined,
-			slikad: slikad ? slikad[0] : undefined,
-			reambulation_layers,
-			control_points: control_points_json()
-		});
-
 		get_map_promise = (async () => {
+			// Inside the promise, so a bad value shows as an error instead of failing silently
+			const fd = FormatMapCreateRequest({
+				...$base_request,
+				target_scale: $map_settings.target_scale,
+				edge_wgs84: $map_settings.edge_wgs84,
+				naslov1,
+				naslov2,
+				dodatno,
+				slikal: slikal ? slikal[0] : undefined,
+				slikad: slikad ? slikad[0] : undefined,
+				reambulation_layers,
+				control_points: control_points_json()
+			});
+
 			download_link.innerHTML = '';
 			const preflight = fetch('/api/create_map?preflight=true', {
 				method: 'POST',
@@ -91,6 +92,7 @@
 			`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=0&zoom=12`
 		);
 		const data = await response.json();
+		if (!data.name) return; // Nothing named here, e.g. at sea
 
 		suggested_title = data.name;
 

@@ -69,16 +69,16 @@ export interface CreateMapCreateRequest extends CreateMapBaseRequest {
 
 function FormatMapBaseRequest(c: CreateMapBaseRequest) {
   const fd = new FormData();
-  fd.append('map_w', c.map_w.toString());
-  fd.append('map_s', c.map_s.toString());
-  fd.append('map_e', c.map_e.toString());
-  fd.append('map_n', c.map_n.toString());
+  fd.append('map_w', String(c.map_w));
+  fd.append('map_s', String(c.map_s));
+  fd.append('map_e', String(c.map_e));
+  fd.append('map_n', String(c.map_n));
   fd.append('epsg', c.epsg);
   fd.append('raster_type', c.raster_type);
-  fd.append('zoom_adjust', c.zoom_adjust.toString());
-  fd.append('pas_mix', c.pas_mix.toString());
-  fd.append('map_size_w_m', c.map_size_w_m.toString());
-  fd.append('map_size_h_m', c.map_size_h_m.toString());
+  fd.append('zoom_adjust', String(c.zoom_adjust));
+  fd.append('pas_mix', String(c.pas_mix));
+  fd.append('map_size_w_m', String(c.map_size_w_m));
+  fd.append('map_size_h_m', String(c.map_size_h_m));
   return fd;
 }
 
@@ -88,15 +88,15 @@ export function FormatMapReambulationRequest(c: CreateMapReambulationRequest) {
 
 export function FormatMapPreviewRequest(c: CreateMapPreviewRequest) {
   const fd = FormatMapBaseRequest(c);
-  fd.append('edge_wgs84', c.edge_wgs84.toString());
+  fd.append('edge_wgs84', String(c.edge_wgs84));
   return fd;
 }
 
 export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
   const fd = FormatMapBaseRequest(c);
   // Removed debug statement to avoid accidental output in production
-  fd.append('target_scale', c.target_scale.toString());
-  fd.append('edge_wgs84', c.edge_wgs84.toString());
+  fd.append('target_scale', String(c.target_scale));
+  fd.append('edge_wgs84', String(c.edge_wgs84));
   fd.append('naslov1', c.naslov1);
   fd.append('naslov2', c.naslov2);
   fd.append('dodatno', c.dodatno);

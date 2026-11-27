@@ -15,7 +15,7 @@ import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec
+from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster
@@ -498,7 +498,7 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
     title_lines = [naslov1, naslov2] if naslov1 and naslov2 else [f'{naslov1}{naslov2}']
     full_w = max(ImageFont.truetype('times.ttf', 60).getlength(t) for t in title_lines)
     full_w += sum(logo.size[0] + logo_margin for logo in logos if logo)
-    fit = min(1, max(0.5, title_max_w / full_w))
+    fit = min(1, max(0.5, title_max_w / full_w)) if full_w else 1
     for logo in logos:
         if logo and fit < 1:
             logo.thumbnail((logo.size[0] * fit, logo.size[1] * fit))
@@ -613,7 +613,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
 
     logger.info(f'Creating map: {r.id} - {r.naslov1} {r.naslov2}')
 
-    if os.path.exists(output_file) and USE_CACHE:
+    if os.path.exists(output_conf) and USE_CACHE: # conf.json is written last, it marks a finished map
         pt.step(1)
         logger.info(f'Map exists (nothing to do). - ({output_file})')
         return
@@ -649,7 +649,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     pt.msg('Izdelava predogleda karte')
     thumbnail = map_img.copy()
     thumbnail.thumbnail((1024, 1024))
-    thumbnail.save(output_thumbnail)
+    write_atomic(output_thumbnail, lambda f: thumbnail.save(f, format='webp'))
     
     # Save the map using img2pdf (PIL uses JPEG compression for PDFs)
     with tempfile.TemporaryFile() as tf:
@@ -658,15 +658,14 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         pt.step(0.95)
         tf.seek(0)
         pt.msg('Shranjevanje karte')
-        with open(output_file, 'wb') as f:
-            f.write(img2pdf.convert(
+        write_atomic(output_file, lambda f: f.write(img2pdf.convert(
                 tf,
                 layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
                 title=r.naslov1,
                 subject=r.naslov2,
                 author=PDF_AUTHOR,
                 producer=f'Topograf {r.id}'
-            ))
+            )))
     
     # Save the configuration (remove full paths)
     r.output_folder = os.path.basename(r.output_folder)
@@ -675,8 +674,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         r.raster_source = os.path.basename(r.raster_source)
     r.slikal = os.path.basename(r.slikal)
     r.slikad = os.path.basename(r.slikad)
-    with open(output_conf, 'w') as f:
-        f.write(r.model_dump_json())
+    write_atomic(output_conf, lambda f: f.write(r.model_dump_json().encode()))
     pt.step(1)
     pt.msg('Končano')
 
@@ -695,7 +693,7 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
     output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.png')
 
     pt.msg('Shranjevanje predogleda')
-    grid_img.save(output_file, dpi=(TARGET_DPI, TARGET_DPI))
+    write_atomic(output_file, lambda f: grid_img.save(f, format='png', dpi=(TARGET_DPI, TARGET_DPI)))
     pt.step(1)
     pt.msg('Končano')
 
@@ -723,7 +721,7 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     grid_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
     draw_preview_grid(grid_img, bounds, r.epsg, pt.sub(0.4, 0.5))
 
-    file_bounds = f'{r.map_w}_{r.map_s}_{r.map_e}_{int(r.map_n)}'
+    file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 
     work_dir = get_cache_dir('create_reambulation')
     this_work_dir = os.path.join(work_dir, r.id)
@@ -748,7 +746,8 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
 
     pt.msg('Arhiviranje slojev')
     dst_dir = get_cache_dir('reambulations')
-    shutil.make_archive(os.path.join(dst_dir, r.id), 'zip', this_work_dir)
+    archive = shutil.make_archive(os.path.join(dst_dir, f'{r.id}.{os.getpid()}.part'), 'zip', this_work_dir)
+    os.replace(archive, os.path.join(dst_dir, f'{r.id}.zip'))
 
     shutil.rmtree(this_work_dir, ignore_errors=True)
     pt.step(1)

@@ -109,8 +109,8 @@ export class MapCreateRequest extends MapBaseRequest {
   private constructor(tfd: TopoFormData) {
     super('create_map', tfd);
     this.target_scale = tfd.get_number('target_scale');
-    if (this.target_scale < 1000) throw new Error('Merilo je napačno ali preveliko (max 1:1000)');
-    else if (this.target_scale > 100000) throw new Error('Merilo je napačno ali preveliko (max 1:100000)');
+    if (!Number.isInteger(this.target_scale) || this.target_scale < 1000 || this.target_scale > 100000)
+      throw new Error('Merilo mora biti celo število med 1:1000 in 1:100000');
     this.naslov1 = tfd.get('naslov1');
     if (this.naslov1.length > 30) throw new Error('Naslov (1) je predolg (max 30 znakov)');
     this.naslov2 = tfd.get('naslov2');

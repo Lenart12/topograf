@@ -149,9 +149,13 @@
 	onDestroy(() => {
 		cp_layers.forEach(remove_cp_layers);
 		cp_layers.clear();
+		// Closing the accordion removes the Leaflet map; the parent must not call into it anymore
+		clear_preview = () => {};
+		preview_correct = false;
 	});
 
 	let map_preview_progress_id: string;
+	let preview_seq = 0;
 	async function update_raster(src: string) {
 		console.log('update_raster', src, raster_type, epsg);
 		if (
@@ -164,9 +168,12 @@
 			console.log('update_raster skip', src);
 			return;
 		}
+		const seq = ++preview_seq;
 		preview_promise = (async () => {
+			// Use only these values after the awaits, the live ones may change while the preview loads
+			const req = $base_request;
 			const fd = FormatMapPreviewRequest({
-				...$base_request,
+				...req,
 				edge_wgs84: $map_settings.edge_wgs84
 			});
 			const preflight = await fetch('/api/map_preview?preflight=true', {
@@ -192,6 +199,7 @@
 				throw new Error(await res.text());
 			}
 			const blob = await res.blob();
+			if (seq !== preview_seq) return; // A newer preview was requested meanwhile
 			const raster_url = URL.createObjectURL(blob);
 
 			map.eachLayer(function (layer) {
@@ -199,14 +207,14 @@
 			});
 
 			const map_bounds = L.latLngBounds([
-				[map_n, map_w],
-				[map_s, map_e]
+				[req.map_n, req.map_w],
+				[req.map_s, req.map_e]
 			]);
 
 			L.imageOverlay(raster_url, map_bounds).addTo(map);
 			map.setMaxBounds(map_bounds.pad(0.1));
 			map.fitBounds(map_bounds);
-			map.setView([(map_n + map_s) / 2, (map_w + map_e) / 2]);
+			map.setView([(req.map_n + req.map_s) / 2, (req.map_w + req.map_e) / 2]);
 
 			map.off('click');
 			map.on('click', function (e) {
@@ -218,21 +226,21 @@
 				'Podatki: <a href="https://www.e-prostor.gov.si">eProstor</a>'
 			);
 
-			_map_w = map_w;
-			_map_s = map_s;
-			_map_e = map_e;
-			_map_n = map_n;
-			_raster_type = raster_type;
-			_zoom_adjust = zoom_adjust;
-			_pas_mix = pas_mix;
-			_epsg = epsg;
+			_map_w = req.map_w;
+			_map_s = req.map_s;
+			_map_e = req.map_e;
+			_map_n = req.map_n;
+			_raster_type = req.raster_type;
+			_zoom_adjust = req.zoom_adjust;
+			_pas_mix = req.pas_mix;
+			_epsg = req.epsg;
 
 			sync_cps($control_points, $cp_settings.center_dot);
 			console.log('update_raster end', src);
 		})();
 
 		await preview_promise;
-		preview_promise = undefined;
+		if (seq === preview_seq) preview_promise = undefined; // Keep showing a newer request's progress
 	}
 
 	$: raster_type !== undefined &&

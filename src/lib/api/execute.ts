@@ -29,6 +29,8 @@ export async function runCreateMapPy(request: Object, on_progress: (progress: nu
   const with_limit = concurrent_execution_limit(() => new Promise((resolve, reject) => {
     on_message('Zagon obdelave');
     const child = spawn(python_bin, [script_path, '--emit-progress']);
+    // Python may exit before reading all of stdin, an unhandled EPIPE would crash the server
+    child.stdin.on('error', (error) => console.error('create_map stdin', error));
     child.stdin.end(JSON.stringify(request));
 
     child.stdout.on('data', (data) => {

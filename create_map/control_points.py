@@ -9,7 +9,7 @@ import rasterio.plot
 import shapely
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec
+from common import logger, TARGET_DPI, PDF_AUTHOR, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec, write_atomic
 from dmv import get_world_height
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import get_raster_map
@@ -371,7 +371,7 @@ def create_control_point_report(control_point_settings: dto.ControlPointsConfig,
 
     title_pos = cp_index_to_pos(1)
     title_pos = (title_pos[0], title_pos[1] - 10)
-    draws[0].text(title_pos, f'Kontrolne točke - {title}', fill='black', font=cp_font, anchor='mb')
+    draws[0].text(title_pos, f'Kontrolne točke - {title}' if title.strip() else 'Kontrolne točke', fill='black', font=cp_font, anchor='mb')
 
     # Create timeline page if we have multiple points
     if cp_count > 1:
@@ -379,7 +379,7 @@ def create_control_point_report(control_point_settings: dto.ControlPointsConfig,
         timeline_page = create_timeline_page(cps, title, dmv125_folder, cp_report_page_size_px)
         pages.insert(0, timeline_page)
 
-    pages[0].save(output_file, save_all=True, append_images=pages[1:], dpi=(TARGET_DPI, TARGET_DPI), author=PDF_AUTHOR)
+    write_atomic(output_file, lambda f: pages[0].save(f, format='pdf', save_all=True, append_images=pages[1:], dpi=(TARGET_DPI, TARGET_DPI), author=PDF_AUTHOR))
     pt.step(1)
 
 def calculate_distance(cp1, cp2):
@@ -388,6 +388,7 @@ def calculate_distance(cp1, cp2):
 
 def create_timeline_page(cps, title, dmv125_folder, page_size_px):
     logger.info('Creating timeline report page')
+    cps = list(cps) # A looped course appends the start again below, keep the request untouched
     timeline_page = Image.new('RGB', page_size_px, 'white')
     draw = ImageDraw.Draw(timeline_page)
     
@@ -398,7 +399,7 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
     small_font = ImageFont.truetype('times.ttf', 40)
     
     # Draw title
-    title_text = f"Časovnica poti - {title}"
+    title_text = f"Časovnica poti - {title}" if title.strip() else "Časovnica poti"
     draw.text((page_size_px[0]/2, 100), title_text, fill='black', font=title_font, anchor='mt')
     
     # Calculate distances and heights
@@ -411,10 +412,12 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
     # Distances
     for i, cp in enumerate(cps):
         heights.append(get_world_height(dmv125_folder, cp.e, cp.n))
-        if i == cp_count - 1 and not cp.connect_next:
+        nxt = cps[(i + 1) % cp_count]
+        # Same rule as the printed lines: no leg after an unconnected point or to/from a skipped one
+        if not cp.connect_next or cp.kind == dto.ControlPointKind.SKIP or nxt.kind == dto.ControlPointKind.SKIP:
             distances.append(0)
         else:
-            distances.append(calculate_distance(cp, cps[(i + 1) % cp_count]))
+            distances.append(calculate_distance(cp, nxt))
 
     total_distance = sum(distances)
 
@@ -429,12 +432,14 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
 
     # Height profile
     for i, cp in enumerate(cps):
-        if i == cp_count - 1 and not cps[i].connect_next:
+        if i == cp_count - 1 and distances[i] == 0:
             break
 
         next_cp = cps[(i + 1) % cp_count]
         dist = distances[i]
         current_leg_dist = 0
+        if i > 0 and distances[i - 1] == 0:
+            last_height = heights[i] # The previous leg is not walked, don't count its height jump as climb
         for _ in range(int(dist / height_sample_step) + 1):
             if dist == 0:
                 break
@@ -464,7 +469,7 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
     # Plot the continuous height profile
     plt.plot(profile_distance, profile_height, 'b-', linewidth=2)
     
-    energy = max(profile_height) - min(profile_height)
+    energy = max(profile_height) - min(profile_height) if profile_height else 0 # Empty when all legs are 0 m
     label_height = energy * 0.03
 
     # Add points for each checkpoint
@@ -515,6 +520,8 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
     col_widths = [0.20, 0.15, 0.15, 0.15, 0.15, 0.20]  # Width percentages
     table_width = table_right - table_left
     
+    row_count = cp_count + (1 if cps[-1].connect_next else 0) # A looped course repeats the start as the last row
+
     # Draw table headers
     draw.rectangle((table_left, table_top, table_right, table_top + table_row_height), 
                    outline='black', width=2, fill='#EEEEEE')
@@ -525,7 +532,7 @@ def create_timeline_page(cps, title, dmv125_folder, page_size_px):
         draw.text((x_pos + col_width/2, table_top + table_row_height/2), 
                   header, fill='black', font=header_font, anchor='mm')
         draw.line((x_pos + col_width, table_top, x_pos + col_width, 
-                   table_top + table_row_height * (len(cps) + 2)), fill='black', width=1)
+                   table_top + table_row_height * (row_count + 2)), fill='black', width=1)
         x_pos += col_width
     
     if cps[-1].connect_next:

@@ -67,11 +67,17 @@ def get_cache_index(o: dict):
 
 # Convert decimal degrees to DD°MM'SS" format
 def deg_to_deg_min_sec(deg, precision=0):
-    d = int(deg)
-    m = int((deg - d) * 60)
-    if precision > 0:
-        s = (deg - d - m / 60) * 3600
-        s = round(s, precision)
-    else:
-      s = int((deg - d - m / 60) * 3600)
-    return f'{d}°{m:02}\'{s:02}"'
+    # Round the total seconds first, so 46°02'00" does not come out as 46°01'59" or 46°01'60"
+    total_s = round(abs(deg) * 3600, precision)
+    d, rest = divmod(total_s, 3600)
+    m, s = divmod(rest, 60)
+    sign = '-' if deg < 0 else ''
+    s_txt = f'{int(s):02}' if precision == 0 else f'{s:0{3 + precision}.{precision}f}'
+    return f'{sign}{int(d)}°{int(m):02}\'{s_txt}"'
+
+def write_atomic(path, write):
+    """Write through a temporary file, so a killed process never leaves a partial file that is later reused as a cache hit"""
+    tmp = f'{path}.{os.getpid()}.part'
+    with open(tmp, 'wb') as f:
+        write(f)
+    os.replace(tmp, path)
