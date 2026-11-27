@@ -15,7 +15,17 @@
 	export let map_size_h_m: number;
 	export let target_scale: number;
 
-	const map_border_m = [0.011, 0.0141, 0.0195, 0.0143]; // N, E, S, W
+	export let edge_wgs84: boolean;
+	export let epsg: string;
+	// Paper margins around the map frame (N, E, S, W), same as grid_margin_m in create_map/common.py
+	$: map_border_m =
+		epsg !== 'Brez'
+			? edge_wgs84
+				? [0.011, 0.0141, 0.0195, 0.0143]
+				: [0.0071, 0.0091, 0.0156, 0.0088]
+			: edge_wgs84
+				? [0.0092, 0.0107, 0.0177, 0.0109]
+				: [0.0045, 0.005, 0.0118, 0.005];
 
 	let L: typeof import('leaflet');
 	let map: Map;
@@ -164,7 +174,12 @@
 		place_marker([map_center_n, map_center_e]);
 	};
 
-	$: map_size_w_m && map_size_h_m && target_scale && draw_map_border && draw_map_border();
+	$: map_border_m &&
+		map_size_w_m &&
+		map_size_h_m &&
+		target_scale &&
+		draw_map_border &&
+		draw_map_border();
 
 	$: (map_center_e !== _map_center_e || map_center_n !== _map_center_n) &&
 		place_marker &&

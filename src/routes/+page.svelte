@@ -201,6 +201,8 @@
 						map_size_w_m={$base_request.map_size_w_m}
 						map_size_h_m={$base_request.map_size_h_m}
 						target_scale={$map_settings.target_scale}
+						edge_wgs84={$map_settings.edge_wgs84}
+						epsg={$map_settings.raster_type === 'dtk25' ? 'EPSG:3912' : $map_settings.epsg}
 						bind:map_e={$map_settings.map_e}
 						bind:map_n={$map_settings.map_n}
 						bind:map_s={$map_settings.map_s}

@@ -162,7 +162,10 @@
 			return;
 		}
 		preview_promise = (async () => {
-			const fd = FormatMapPreviewRequest($base_request);
+			const fd = FormatMapPreviewRequest({
+				...$base_request,
+				edge_wgs84: $map_settings.edge_wgs84
+			});
 			const preflight = await fetch('/api/map_preview?preflight=true', {
 				method: 'POST',
 				body: fd

@@ -50,7 +50,9 @@ export interface CreateMapBaseRequest {
 }
 
 export interface CreateMapReambulationRequest extends CreateMapBaseRequest { }
-export interface CreateMapPreviewRequest extends CreateMapBaseRequest { }
+export interface CreateMapPreviewRequest extends CreateMapBaseRequest {
+  edge_wgs84: boolean;
+}
 export interface CreateMapCreateRequest extends CreateMapBaseRequest {
   target_scale: number;
   edge_wgs84: boolean;
@@ -82,7 +84,9 @@ export function FormatMapReambulationRequest(c: CreateMapReambulationRequest) {
 }
 
 export function FormatMapPreviewRequest(c: CreateMapPreviewRequest) {
-  return FormatMapBaseRequest(c);
+  const fd = FormatMapBaseRequest(c);
+  fd.append('edge_wgs84', c.edge_wgs84.toString());
+  return fd;
 }
 
 export function FormatMapCreateRequest(c: CreateMapCreateRequest) {

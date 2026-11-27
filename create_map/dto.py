@@ -107,6 +107,7 @@ class MapBaseRequest(BaseModel):
 
 class MapPreviewRequest(MapBaseRequest):
     request_type: Literal["map_preview"]
+    edge_wgs84: bool = True  # decides the paper margins, so the preview matches the map frame
 
 
 class MapReambulationRequest(MapBaseRequest):

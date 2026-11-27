@@ -65,8 +65,11 @@ class MapBaseRequest {
 }
 
 export class MapPreviewRequest extends MapBaseRequest {
+  edge_wgs84: boolean;
+
   private constructor(tfd: TopoFormData) {
     super('map_preview', tfd);
+    this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
   }
 
   public static async validate(fd: FormData) {

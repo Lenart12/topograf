@@ -13,6 +13,20 @@ PDF_AUTHOR = 'Topograf - topograf.scuke.si'
 
 # Map settings
 GRID_MARGIN_M = [0.011, 0.0141, 0.0195, 0.0143] # Margin around the A4 paper in meters [top, right, bottom, left]
+# Without the WGS84 edge, whose frame and labels take ~3.9 mm top and bottom and ~5 mm on the sides
+GRID_MARGIN_NO_WGS84_M = [0.0071, 0.0091, 0.0156, 0.0088]
+# Without the WGS84 edge and the grid labels (~3 mm top, ~4 mm sides, ~3.8 mm below)
+GRID_MARGIN_NO_WGS84_NO_GRID_M = [0.0045, 0.005, 0.0118, 0.005]
+
+# With the WGS84 edge but no grid, its band between the frames shrinks to 2 mm (from 3.8 mm and 5.5 mm)
+GRID_MARGIN_NO_GRID_M = [0.0092, 0.0107, 0.0177, 0.0109]
+
+def grid_margin_m(edge_wgs84: bool, epsg: str) -> list[float]:
+    """Paper margin around the map frame. Keep in sync with map_border_m in src/lib/CoordSelector.svelte"""
+    grid = epsg != 'Brez'
+    if edge_wgs84:
+        return GRID_MARGIN_M if grid else GRID_MARGIN_NO_GRID_M
+    return GRID_MARGIN_NO_WGS84_M if grid else GRID_MARGIN_NO_WGS84_NO_GRID_M
 
 # Control point reporting settings
 CP_REPORT_PAGE_SIZE_M = (0.21, 0.297) # A4

@@ -15,12 +15,12 @@ import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, GRID_MARGIN_M, USE_CACHE, get_cache_dir, deg_to_deg_min_sec
+from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, grid_margin_m, get_cache_dir, deg_to_deg_min_sec
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import GURS_WMTS_URL, get_raster_map, reambulate_raster
 
-def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
+def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
     """
     Returns the map image, the grid image, and the transformers for converting between the map and the world.
 
@@ -30,6 +30,8 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_
         The size of the map in meters.
     map_bounds : tuple (west, south, east, north)
         The bounds of the map in EPSG:3794.
+    grid_margin : list [top, right, bottom, left]
+        The paper margin around the grid in meters.
     raster_folder : str
         The folder containing the raster files.
     """
@@ -49,7 +51,7 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_
     map_img = Image.new('RGB', map_size_px, 0xFFFFFF)
 
     # Calculate the size of the grid in pixels
-    grid_margin_px = [int(m * target_pxpm) for m in GRID_MARGIN_M]
+    grid_margin_px = [int(m * target_pxpm) for m in grid_margin]
     grid_size_px = [map_size_px[0] - grid_margin_px[1] - grid_margin_px[3], map_size_px[1] - grid_margin_px[0] - grid_margin_px[2]]
 
     # Get the raster map
@@ -90,12 +92,12 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_
     return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), map_to_grid
 
 
-def draw_grid(map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, raster_type, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
+def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, raster_type, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
     map_draw = ImageDraw.Draw(map_img)
     pt.step(0)
     # Draw grid on the map
     logger.info('Drawing grid.')
-    map_img.paste(grid_img, real_to_map_tr.colrow(GRID_MARGIN_M[3], GRID_MARGIN_M[0]))
+    map_img.paste(grid_img, real_to_map_tr.colrow(grid_margin[3], grid_margin[0]))
     pt.step(0.3)
 
     # Draw grid border
@@ -234,8 +236,11 @@ def draw_grid(map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_
     if edge_wgs84:
         pt.step(0.7)
         logger.info('Drawing WGS84 edge.')
-        # Outer edge
-        border_margins = [px*1.1 for px in grid_font.getbbox('⁸88')][2:]
+        # Outer edge; the band between the frames fits the grid labels, without a grid only the minute markers
+        if epsg != 'Brez':
+            border_margins = [px*1.1 for px in grid_font.getbbox('⁸88')][2:]
+        else:
+            border_margins = [0.002 * TARGET_DPI / 0.0254] * 2
         wgs_border = (grid_border[0] - border_margins[0], grid_border[1] - border_margins[1], grid_border[2] + border_margins[0], grid_border[3] + border_margins[1])
         map_draw.rectangle(wgs_border, outline='black', width=2)
 
@@ -609,11 +614,12 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     pt.msg('Pridobivanje podatkov')
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, pt.sub(0, 0.3))
+    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg)
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, pt.sub(0, 0.3))
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
-    border_bottom = draw_grid(map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
+    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
@@ -623,9 +629,9 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         create_control_point_report(r.control_points, r.raster_type, r.raster_source, cp_title, r.dmv125_folder, output_cp_report, pt.sub(0.7, 0.8))
 
     markings_bbox = (
-        GRID_MARGIN_M[3],
+        grid_margin[3],
         float(border_bottom),
-        r.map_size_w_m - GRID_MARGIN_M[1],
+        r.map_size_w_m - grid_margin[1],
         r.map_size_h_m - 0.005
     )
 
@@ -671,9 +677,10 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
     logger.info(f'Creating map preview. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.epsg}, {r.raster_source})')
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
     
+    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg)
     preview_size_m = (
-        r.map_size_w_m - GRID_MARGIN_M[1] - GRID_MARGIN_M[3],
-        r.map_size_h_m - GRID_MARGIN_M[0] - GRID_MARGIN_M[2]
+        r.map_size_w_m - grid_margin[1] - grid_margin[3],
+        r.map_size_h_m - grid_margin[0] - grid_margin[2]
     )
 
     grid_img = get_preview_image(bounds, r.epsg, r.raster_type, r.raster_source, r.zoom_adjust, *preview_size_m, pt.sub(0, 0.9))
