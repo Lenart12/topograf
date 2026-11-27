@@ -40,12 +40,12 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_
         rasterio.transform.from_bounds(
             0, map_size_m[1],
             map_size_m[0], 0,
-            int(map_size_m[0] * target_pxpm),
-            int(map_size_m[1] * target_pxpm))
+            map_size_m[0] * target_pxpm,
+            map_size_m[1] * target_pxpm)
             )
 
     # Calculate the size of the map in pixels and create a blank image
-    map_size_px = [p + 1 for p in real_to_map_tr.rowcol(*map_size_m)[::-1]]
+    map_size_px = [round(m * target_pxpm) for m in map_size_m]
     map_img = Image.new('RGB', map_size_px, 0xFFFFFF)
 
     # Calculate the size of the grid in pixels
