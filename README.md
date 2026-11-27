@@ -47,7 +47,7 @@ Uporabniku prijazen spletni vmesnik vam omogoča:
 Zemljevide lahko natisnete na A4 ali A3 formatu, pri tisku bodite pozorni na nastavitve tiskalnika (npr. prilagoditev velikosti zemljevida). Velikost strani naj bo nastavljena na 100% in brez obrezovanja.
 
 ### Inštalacija
-Za lokalno inštalacijo Topografa potrebujete Node.js 20+, npm in python 3.12+. Uporabite naslednje ukaze za namestitev in zagon aplikacije:
+Za lokalno inštalacijo Topografa potrebujete Node.js 20+, npm in [uv](https://docs.astral.sh/uv/). Uporabite naslednje ukaze za namestitev in zagon aplikacije:
 
 ```bash
 # Frontend+Backend
@@ -56,9 +56,8 @@ npm run build # Build server
 
 # Create map
 cd create_map # Go to create_map folder
-python -m venv .venv # Create virtual environment
-source .venv/bin/activate # Activate virtual environment
-pip install -r requirements.txt # Install requirements
+uv sync # Create .venv and install requirements
+cd ..
 
 cp .env.template .env # Copy .env template to .env
 nano .env # Edit .env file with your settings
