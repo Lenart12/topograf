@@ -1,15 +1,5 @@
-import fs from 'node:fs';
-import { RateLimiter } from 'sveltekit-rate-limiter/server';
 import { MapCreateRequest } from '$lib/api/validation.js';
-import { runCreateMapPy } from '$lib/api/execute.js';
-import { TEMP_FOLDER } from '$env/static/private';
-import { CreateMapProgress, ProgressError } from '$lib/api/progress_tracker.js';
-import { dev } from '$app/environment';
-
-const limiter = new RateLimiter({
-  IP: [20, 'h'],
-  IPUA: [5, 'm'],
-});
+import { run_create_map } from '$lib/api/create_map_run.js';
 
 export async function POST(event) {
   console.log('POST /api/create_map');
@@ -32,47 +22,6 @@ export async function POST(event) {
     return new Response(validated.id);
   }
 
-  const pt = CreateMapProgress.addRun(validated.id);
-  const [pt_progress, pt_message, pt_error] = pt;
-  pt_message('Začetek obdelave');
-
   console.log(`[${validated.id}] Request for map create`);
-
-  const maps_folder = `${TEMP_FOLDER}/maps`;
-  if (!fs.existsSync(maps_folder)) await fs.promises.mkdir(maps_folder);
-  else if (fs.existsSync(`${maps_folder}/${validated.id}/conf.json`)) { // conf.json is written last
-    console.log(`Using cached map`);
-    pt_progress(100);
-    pt_message('Karta je že narejena');
-    CreateMapProgress.finishRun(validated.id);
-    return new Response(validated.id);
-  }
-
-  if (await limiter.isLimited(event)) {
-    if (dev) console.log('Rate limited');
-    else {
-      console.log('Rate limited from', event.getClientAddress());
-      pt_progress(100);
-      pt_error('Preveč zahtev');
-      CreateMapProgress.finishRun(validated.id);
-      return new Response("Preveč zahtev", { status: 429 });
-    }
-  }
-
-  try {
-    await validated.write_uploads();
-    await runCreateMapPy(validated, ...pt);
-    console.log(`[${validated.id}] Map created`);
-    return new Response(validated.id);
-  } catch (error) {
-    if (error instanceof ProgressError) {
-      console.error(`[${validated.id}] Progress error: ${error.message}`);
-      return new Response(error.message, { status: 400 });
-    }
-    console.error(error);
-    return new Response("Interna napaka pri ustvarjanju karte", { status: 500 });
-  } finally {
-    CreateMapProgress.finishRun(validated.id);
-    await validated.remove_uploads();
-  }
+  return run_create_map(event, validated);
 }

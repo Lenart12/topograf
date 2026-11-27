@@ -20,7 +20,7 @@ from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster, prune_caches
 
-def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pas_mix: int, pt: ProgressTracker = NoProgress):
+def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pas_mix: int, inputs_dir: str, pt: ProgressTracker = NoProgress):
     """
     Returns the map image, the grid image, and the transformers for converting between the map and the world.
 
@@ -55,12 +55,13 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     grid_size_px = [map_size_px[0] - grid_margin_px[1] - grid_margin_px[3], map_size_px[1] - grid_margin_px[0] - grid_margin_px[2]]
 
     # Get the raster map
+    kept_layers = [] # Reambulation layers as drawn, saved in inputs_dir
     if raster_folder != '':
         grid_raster = get_raster_map(raster_type, raster_folder, zoom_adjust, map_bounds, pt.sub(0.1, 0.8))
         grid_img = Image.fromarray(rasterio.plot.reshape_as_image(grid_raster), 'RGB')
         if len(reambulation_layers) > 0:
             pt.msg('Reambulacija karte')
-            grid_img = reambulate_raster(grid_img, map_bounds, reambulation_layers, pt.sub(0.5, 0.85))
+            grid_img, kept_layers = reambulate_raster(grid_img, map_bounds, reambulation_layers, inputs_dir, pt.sub(0.5, 0.85))
 
         grid_img = grid_img.resize(grid_size_px, resample=Image.Resampling.LANCZOS)
         pt.step(0.9)
@@ -93,7 +94,7 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     logger.info(f'Created map and grid images. ({map_size_px} - {map_bounds})')
     
     pt.step(1)
-    return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), map_to_grid
+    return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), map_to_grid, kept_layers
 
 
 def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, raster_type, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
@@ -612,10 +613,12 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     output_conf = os.path.join(get_cache_dir(f'maps/{r.id}'), 'conf.json')
     output_cp_report = os.path.join(get_cache_dir(f'maps/{r.id}'), 'cp_report.pdf')
     output_thumbnail = os.path.join(get_cache_dir(f'maps/{r.id}'), 'thumbnail.webp')
+    inputs_dir = os.path.join(get_cache_dir(f'maps/{r.id}'), 'inputs')
 
     logger.info(f'Creating map: {r.id} - {r.naslov1} {r.naslov2}')
 
-    if os.path.exists(output_conf) and USE_CACHE: # conf.json is written last, it marks a finished map
+    # conf.json is written last and kept when the map expires, map.pdf is the part that expires
+    if os.path.exists(output_conf) and os.path.exists(output_file) and USE_CACHE:
         pt.step(1)
         logger.info(f'Map exists (nothing to do). - ({output_file})')
         return
@@ -624,7 +627,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
 
     pt.msg('Pridobivanje podatkov')
     grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m)
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, pt.sub(0, 0.3))
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
@@ -669,6 +672,18 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
                 producer=f'Topograf {r.id}'
             )))
     
+    # Keep the logos with the map, so it can be regenerated after it expires (the reambulation layers were kept
+    # while drawing). The footer draws logos at most ~300 px, 512 px keeps regenerated maps the same. Lossless WebP.
+    for key in ('slikal', 'slikad'):
+        if not getattr(r, key):
+            continue
+        os.makedirs(inputs_dir, exist_ok=True)
+        logo = Image.open(getattr(r, key), formats=UPLOAD_IMAGE_FORMATS)
+        logo.thumbnail((512, 512), Image.Resampling.LANCZOS)
+        name = os.path.splitext(os.path.basename(getattr(r, key)))[0] + '.webp'
+        logo.save(os.path.join(inputs_dir, name), lossless=True)
+        setattr(r, key, name)
+
     # Save the configuration (remove full paths)
     r.output_folder = os.path.basename(r.output_folder)
     r.raster_source = os.path.basename(r.raster_source)
@@ -676,7 +691,11 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         r.raster_source = os.path.basename(r.raster_source)
     r.slikal = os.path.basename(r.slikal)
     r.slikad = os.path.basename(r.slikad)
-    r.reambulation_layers = [os.path.basename(l)[32 + 1:] for l in r.reambulation_layers] # Strip "<md5>-"
+    r.reambulation_layers = kept_layers # Names in inputs/, empty when there was no raster to draw them on
+    # A regenerated map gets new names (content hashes), drop what this run did not keep
+    if os.path.isdir(inputs_dir):
+        for f in set(os.listdir(inputs_dir)) - {r.slikal, r.slikad, *kept_layers}:
+            os.remove(os.path.join(inputs_dir, f))
     r.dmv125_folder = ''
     write_atomic(output_conf, lambda f: f.write(r.model_dump_json().encode()))
     pt.step(1)

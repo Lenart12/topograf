@@ -105,9 +105,12 @@ export class MapCreateRequest extends MapBaseRequest {
   reambulation_layers: string[];
   control_points: ControlPointsConfig;
   dmv125_folder: PathLike;
+  regenerate: boolean;
 
-  private constructor(tfd: TopoFormData) {
+  private constructor(tfd: TopoFormData, regenerate: boolean) {
     super('create_map', tfd);
+    // Regenerating an expired map keeps its points as they were, older maps allowed them anywhere
+    this.regenerate = regenerate;
     this.target_scale = tfd.get_number('target_scale');
     if (!Number.isInteger(this.target_scale) || this.target_scale < 1000 || this.target_scale > 100000)
       throw new Error('Merilo mora biti celo število med 1:1000 in 1:100000');
@@ -131,15 +134,15 @@ export class MapCreateRequest extends MapBaseRequest {
     // Same limits as create_map/dto.py: each point costs a report preview, far-off points only cost tile downloads
     if (this.control_points.cps.length > 100) throw new Error('Preveč kontrolnih točk (max 100)');
     for (const cp of this.control_points.cps) {
-      if (!(cp.e >= this.map_w - 500 && cp.e <= this.map_e + 500 && cp.n >= this.map_s - 500 && cp.n <= this.map_n + 500))
+      if (!regenerate && !(cp.e >= this.map_w - 500 && cp.e <= this.map_e + 500 && cp.n >= this.map_s - 500 && cp.n <= this.map_n + 500))
         throw new Error('Kontrolna točka je izven območja karte');
     }
     this.dmv125_folder = DMV125_FOLDER;
   }
 
-  public static async validate(fd: FormData) {
+  public static async validate(fd: FormData, regenerate = false) {
     let tfd = new TopoFormData(fd)
-    const validated = new MapCreateRequest(tfd);
+    const validated = new MapCreateRequest(tfd, regenerate);
     validated.slikal = await tfd.get_file('slikal');
     validated.slikad = await tfd.get_file('slikad');
     for (const file of fd.getAll('reambulation_layers')) {

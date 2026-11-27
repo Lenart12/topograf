@@ -4,6 +4,7 @@ import { TEMP_FOLDER } from '$env/static/private';
 import { error } from '@sveltejs/kit';
 import type { CreatedMapConf } from '$lib/types';
 import notFoundLimiter from "$lib/scan_protection";
+import { lost_inputs } from "$lib/api/map_conf";
 
 export const load = (async (event) => {
   const { map_id } = event.params;
@@ -21,5 +22,9 @@ export const load = (async (event) => {
 
   const map_config = JSON.parse((await fs.promises.readFile(`${map_path}/conf.json`)).toString()) as CreatedMapConf;
   const map_cp_report_exists = fs.existsSync(`${map_path}/cp_report.pdf`)
-  return { request_origin, map_config, map_cp_report_exists };
+  // Maps older than ~6 months keep only conf.json and the thumbnail, they can be regenerated
+  const expired = !fs.existsSync(`${map_path}/map.pdf`);
+  const thumbnail_exists = fs.existsSync(`${map_path}/thumbnail.webp`);
+  const lost = expired ? lost_inputs(map_config, map_path) : [];
+  return { request_origin, map_config, map_cp_report_exists, expired, thumbnail_exists, lost };
 }) satisfies PageServerLoad;

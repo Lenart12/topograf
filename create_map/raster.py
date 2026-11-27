@@ -3,6 +3,7 @@ import itertools
 import json
 import math
 import os
+import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
@@ -187,7 +188,26 @@ def prune_caches():
         pass # Touch first, so concurrent requests don't all prune
     for folder, max_age_s in CACHE_MAX_AGE_S.items():
         prune_old_files(get_cache_dir(folder), max_age_s)
+    expire_maps(get_cache_dir('maps'), MAP_MAX_AGE_S)
     logger.info('Pruned old cache files.')
+
+MAP_MAX_AGE_S = 183 * 24 * 3600 # ~6 months
+
+def expire_maps(maps_dir: str, max_age_s: float):
+    """Delete the PDFs of maps older than max_age_s. conf.json, the thumbnail and inputs/ stay, so the map page
+    still shows what the map was and can regenerate it. Folders of failed runs (no conf.json) are removed."""
+    now = time.time()
+    for map_id in os.listdir(maps_dir):
+        d = os.path.join(maps_dir, map_id)
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+            pdf = os.path.join(d, 'map.pdf')
+            if not os.path.exists(os.path.join(d, 'conf.json')):
+                if now - os.path.getmtime(d) > 24 * 3600: # Older than any run in progress
+                    shutil.rmtree(d, ignore_errors=True)
+            elif os.path.exists(pdf) and now - os.path.getmtime(pdf) > max_age_s:
+                for name in ('map.pdf', 'cp_report.pdf'):
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(os.path.join(d, name))
 
 def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], target_px: int, pt: ProgressTracker = NoProgress):
     """
@@ -372,19 +392,20 @@ def mix_pas(img: Image.Image, bounds: tuple[float], strength: int, pt: ProgressT
     shade = shade.point(lambda v: round(255 - a * (255 - v)))
     return ImageChops.multiply(img.convert('RGB'), Image.merge('RGB', [shade] * 3))
 
+def bounds_in_name(stem: str) -> Optional[list[float]]:
+    """Bounds from a layer name "name-W_S_E_N", or None for a name that just has underscores."""
+    parts = stem.split('-')[-1].split('_')
+    if len(parts) != 4:
+        return None
+    try:
+        return [float(p.strip()) for p in parts]
+    except ValueError:
+        return None
+
 def get_transform_for_image(filename: str, world_file: Optional[str], width: int, height: int) -> rasterio.transform.Affine:
-    layer_name = os.path.basename(filename)[32 + 1:].removesuffix('.png')
+    layer_name = os.path.splitext(os.path.basename(filename)[32 + 1:])[0]
 
-    filename = filename.removesuffix('.png')
-    bounds = filename.split('-')[-1]
-    bound_parts = bounds.split('_')
-    name_bounds = None
-    if len(bound_parts) == 4:
-        try:
-            name_bounds = [float(b.strip()) for b in bound_parts]
-        except ValueError:
-            pass # Just a name with underscores, fall back to the world file
-
+    name_bounds = bounds_in_name(os.path.splitext(filename)[0])
     if name_bounds is not None:
         return rasterio.transform.from_bounds(*name_bounds, width, height)
     elif world_file is not None:
@@ -410,7 +431,30 @@ def get_transform_for_image(filename: str, world_file: Optional[str], width: int
     else:
         raise ProgressError(f'Sloj "{layer_name}" brez podanih mej')
 
-def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: list[str], pt: ProgressTracker = NoProgress):
+WEBP_MAX_PX = 16383
+LAYER_IMAGE_EXTS = ('.png', '.webp')
+
+def keep_layer(keep_dir: str, png_file: str, layer_name: str, img: Image.Image, transform: rasterio.transform.Affine) -> list[str]:
+    """Saves a layer for regenerating the map: whole, in its own georeference with a world file, shrunk to the map's
+    raster resolution, as lossless WebP (2.5-4x smaller than PNG). So it still lands right if the map's bounds or
+    layout ever change."""
+    if max(img.size) > WEBP_MAX_PX: # WebP's size limit, only very long layers far beyond the map hit it
+        w, h = img.size
+        img = img.resize((max(1, w * WEBP_MAX_PX // max(w, h)), max(1, h * WEBP_MAX_PX // max(w, h))), Image.Resampling.LANCZOS)
+        transform = transform * rasterio.transform.Affine.scale(w / img.width, h / img.height)
+    stem = os.path.splitext(layer_name)[0]
+    if bounds_in_name(stem) is not None:
+        stem = stem.rsplit('-', 1)[0] # Bounds in the name would override the world file
+    base = f'{os.path.basename(png_file)[:32]}-{stem}'
+    img.convert('RGBA').save(os.path.join(keep_dir, base + '.webp'), lossless=True) # Un-premultiplied alpha
+    t = transform * rasterio.transform.Affine.translation(0.5, 0.5) # World file C, F is the top-left pixel center
+    with open(os.path.join(keep_dir, base + '.pgw'), 'w') as f:
+        f.writelines(f'{v}\n' for v in (t.a, t.d, t.b, t.e, t.c, t.f))
+    return [base + '.webp', base + '.pgw']
+
+def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: list[str], keep_dir: Optional[str] = None, pt: ProgressTracker = NoProgress):
+    """Overlays the layers on the raster. With keep_dir, each layer is also saved there for regenerating the map
+    (see keep_layer); returns the saved file names."""
     pt.step(0)
     raster = raster.convert('RGBA')
 
@@ -423,7 +467,7 @@ def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: li
     # Group the files by base name (without extension) to extract the PNG and world file
     for base_name, group in itertools.groupby(layer_files, key=lambda x: os.path.splitext(x[1])[0]):
         group = list(group)
-        png_file = [l for l, n in group if n.endswith('.png')]
+        png_file = [l for l, n in group if n.lower().endswith(LAYER_IMAGE_EXTS)] # .webp: layers kept with a map
         if len(png_file) == 0:
             raise ProgressError(f'Sloju {base_name} manjka rasterska datoteka')
         elif len(png_file) > 1:
@@ -439,6 +483,9 @@ def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: li
 
     base_transform = rasterio.transform.from_bounds(*bounds, *raster.size)
     logger.info(f'Overlaying {len(layers)} layers. - ({bounds})')
+    kept = []
+    if keep_dir is not None:
+        os.makedirs(keep_dir, exist_ok=True)
 
     for png_file, world_file in pt.over_range(0.1, 1, layers):
         # Premultiplied alpha so transparent pixels don't bleed dark fringes when resampling
@@ -457,8 +504,12 @@ def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: li
             w, h = oimg.size
             oimg = oimg.resize((max(1, round(w / scale)), max(1, round(h / scale))), resample=Image.Resampling.LANCZOS)
             m = rasterio.transform.Affine.scale(oimg.width / w, oimg.height / h) * m
+            otransform = otransform * rasterio.transform.Affine.scale(w / oimg.width, h / oimg.height)
+
+        if keep_dir is not None:
+            kept += keep_layer(keep_dir, png_file, layer_name, oimg, otransform)
 
         oimg = oimg.transform(raster.size, Image.Transform.AFFINE, m[:6], resample=Image.Resampling.BICUBIC)
         raster.alpha_composite(oimg.convert('RGBA'))
 
-    return raster.convert('RGB')
+    return raster.convert('RGB'), kept

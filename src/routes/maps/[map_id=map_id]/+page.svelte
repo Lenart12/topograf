@@ -2,6 +2,7 @@
 	import type { PageData } from './$types';
 	import { onMount } from 'svelte';
 	import proj4 from '$lib/proj';
+	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 
 	export let data: PageData;
 	let pdf_viewer: HTMLObjectElement;
@@ -95,9 +96,22 @@
 	const target_filename = naslov.substring(0, 60).replace(/[^a-zA-Z0-9À-ž\- ]/g, '_');
 
 	onMount(() => {
+		if (!pdf_viewer) return; // Expired map, no PDF to show
 		pdf_viewer.onload = resize_pdf;
 		window.onresize = resize_pdf;
 	});
+
+	// Expired maps are recreated from their stored settings into the same id, then the page reloads
+	let regenerate_promise: Promise<void> | undefined;
+	let regenerate_progress_id: string;
+	function regenerate() {
+		regenerate_progress_id = c.id;
+		regenerate_promise = (async () => {
+			const response = await fetch(`/api/create_map/${c.id}/regenerate`, { method: 'POST' });
+			if (!response.ok) throw new Error(await response.text());
+			location.reload();
+		})();
+	}
 </script>
 
 <svelte:head>
@@ -132,14 +146,49 @@
 			</div>
 
 			<div class="px-4 mt-4 space-y-4">
+				{#if data.expired}
+					<section class="card variant-soft-warning p-4 space-y-2">
+						<h3 class="h3">
+							Karta ni več shranjena <iconify-icon icon="mdi:clock-alert-outline"></iconify-icon>
+						</h3>
+						<p>
+							Karte, starejše od 6 mesecev, ne hranimo. Ostale so nastavitve in predogled, zato jo
+							lahko ustvariš znova. Uporabljeni bodo trenutni rasterski podatki, zato se lahko
+							nekoliko razlikuje od izvirne.
+						</p>
+						{#if data.lost.length}
+							<p>Ne bo vključeno, ker ni več shranjeno: {data.lost.join(', ')}.</p>
+						{/if}
+						{#if regenerate_promise}
+							{#await regenerate_promise}
+								<RequestProgressBar
+									request_type="create_map"
+									bind:progress_id={regenerate_progress_id}
+								/>
+							{:catch error}
+								<p class="variant-filled-error p-2">{error.message}</p>
+								<button class="btn variant-filled-primary" on:click={regenerate}
+									>Poskusi še enkrat <iconify-icon icon="mdi:refresh"></iconify-icon></button
+								>
+							{/await}
+						{:else}
+							<button class="btn variant-filled-primary" on:click={regenerate}
+								>Ustvari znova <iconify-icon icon="mdi:refresh"></iconify-icon></button
+							>
+						{/if}
+					</section>
+				{/if}
+
 				<div class="flex flex-wrap gap-2">
-					<a
-						class="btn variant-filled-primary"
-						href="{c.id}/map.pdf"
-						download="{target_filename}.pdf"
-						>Prenesi karto <iconify-icon icon="mdi:download"></iconify-icon></a
-					>
-					{#if data.map_cp_report_exists}
+					{#if !data.expired}
+						<a
+							class="btn variant-filled-primary"
+							href="{c.id}/map.pdf"
+							download="{target_filename}.pdf"
+							>Prenesi karto <iconify-icon icon="mdi:download"></iconify-icon></a
+						>
+					{/if}
+					{#if !data.expired && data.map_cp_report_exists}
 						<a
 							class="btn variant-filled-primary"
 							href="{c.id}/cp_report.pdf"
@@ -164,16 +213,20 @@
 
 				<section class="card variant-soft p-4 space-y-2">
 					<h3 class="h3">Predogled <iconify-icon icon="mdi:file-pdf-box"></iconify-icon></h3>
-					<object
-						bind:this={pdf_viewer}
-						width="100%"
-						height="600"
-						type="application/pdf"
-						title="{target_filename}.pdf"
-						data="{c.id}/map.pdf"
-					>
-						<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
-					</object>
+					{#if !data.expired}
+						<object
+							bind:this={pdf_viewer}
+							width="100%"
+							height="600"
+							type="application/pdf"
+							title="{target_filename}.pdf"
+							data="{c.id}/map.pdf"
+						>
+							<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
+						</object>
+					{:else if data.thumbnail_exists}
+						<img class="w-full" src="{c.id}/thumbnail.webp" alt="Predogled karte {naslov}" />
+					{/if}
 				</section>
 
 				{#if cp_count}

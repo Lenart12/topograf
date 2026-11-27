@@ -133,6 +133,7 @@ class MapCreateRequest(MapBaseRequest):
     reambulation_layers: list[str] = []
     control_points: ControlPointsConfig
     dmv125_folder: str
+    regenerate: bool = False # Recreating an expired map, its points may lie outside (older maps allowed it)
 
     @field_validator('target_scale')
     @classmethod
@@ -145,7 +146,7 @@ class MapCreateRequest(MapBaseRequest):
     def validate_control_points_inside(self) -> 'MapCreateRequest':
         # Points far off the map would only cost report previews and tile downloads, 500 m slack like validation.ts
         for cp in self.control_points.cps:
-            if not (self.map_w - 500 <= cp.e <= self.map_e + 500 and self.map_s - 500 <= cp.n <= self.map_n + 500):
+            if not self.regenerate and not (self.map_w - 500 <= cp.e <= self.map_e + 500 and self.map_s - 500 <= cp.n <= self.map_n + 500):
                 raise ValueError('Kontrolna točka je izven območja karte')
         return self
 
