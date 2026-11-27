@@ -313,9 +313,7 @@ def get_transform_for_image(filename: str, world_file: Optional[str], width: int
                     raise ProgressError(f'Neveljavna oblika stranske datoteke za sloj "{layer_name}"')
                 
                 A, D, B, E, C, F = paramters
-                if D != 0 or B != 0:
-                    raise ProgressError(f'Rotacija rasterja ni podprta za sloj "{layer_name}"')
-                return rasterio.transform.Affine(A, B, C, D, E, F)     
+                return rasterio.transform.Affine(A, B, C, D, E, F)
         except ProgressError as e:
             raise e           
         except Exception as e:
@@ -354,20 +352,21 @@ def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: li
     logger.info(f'Overlaying {len(layers)} layers. - ({bounds})')
 
     for png_file, world_file in pt.over_range(0.1, 1, layers):
-        # Load overlay and transform
-        oimg = Image.open(png_file).convert('RGBA')
+        # Premultiplied alpha so transparent pixels don't bleed dark fringes when resampling
+        oimg = Image.open(png_file).convert('RGBa')
         otransform = get_transform_for_image(png_file, world_file, *oimg.size)
-        obounds = rasterio.transform.array_bounds(*oimg.size[::-1], otransform)
+        # Base pixel -> overlay pixel, covers scale, rotation and skew
+        m = ~otransform * base_transform
 
-        # Calculate overlay bounds in the base image
-        oy_min, ox_min = rasterio.transform.rowcol(base_transform, obounds[0], obounds[3])
-        oy_max, ox_max = rasterio.transform.rowcol(base_transform, obounds[2], obounds[1])
-        owidth = ox_max - ox_min
-        oheight = oy_max - oy_min
-        if oimg.size[0] != owidth or oimg.size[1] != oheight:
-            oimg = oimg.resize((owidth, oheight), resample=Image.Resampling.LANCZOS)
+        # The affine warp only samples bicubic, so shrink with LANCZOS first to avoid aliasing thin lines
+        scale = math.sqrt(abs(m.determinant))
+        if scale > 1:
+            w, h = oimg.size
+            oimg = oimg.resize((max(1, round(w / scale)), max(1, round(h / scale))), resample=Image.Resampling.LANCZOS)
+            m = rasterio.transform.Affine.scale(oimg.width / w, oimg.height / h) * m
 
-        raster.paste(oimg, (ox_min, oy_min, ox_max, oy_max), oimg)
+        oimg = oimg.transform(raster.size, Image.Transform.AFFINE, m[:6], resample=Image.Resampling.BICUBIC)
+        raster.alpha_composite(oimg.convert('RGBA'))
 
     return raster.convert('RGB')
 
