@@ -1,3 +1,4 @@
+import contextlib
 import itertools
 import json
 import math
@@ -149,18 +150,26 @@ GURS_TOP_LEFT = (370000.0, 196500.0)
 GURS_LEVEL_RES = {11: 2.8, 12: 1.4, 13: 0.7, 14: 0.28, 15: 0.14, 16: 0.07}  # m per pixel
 GURS_TILE_PX = 256
 GURS_MAX_TILES = 3000
-GURS_CACHE_MAX_AGE_S = 7 * 24 * 3600
 GURS_WMTS_URL = 'https://ipi.eprostor.gov.si/gwc-si-gurs-dts/service/wmts'
 # The server answers 407 to the default python-requests User-Agent
 GURS_USER_AGENT = 'Topograf/1.0 (+https://topograf.scuke.si)'
 
+TILE_CACHE_MAX_AGE_S = 7 * 24 * 3600
+
 def prune_old_files(folder: str, max_age_s: float):
+    """Deletes files older than max_age_s, and folders that are empty and untouched for as long."""
     now = time.time()
-    for root, _, files in os.walk(folder):
-        for name in files:
-            fp = os.path.join(root, name)
-            if now - os.path.getmtime(fp) > max_age_s:
-                os.remove(fp)
+    for root, _, files in os.walk(folder, topdown=False):
+        # Another map process may be pruning or writing at the same time
+        with contextlib.suppress(FileNotFoundError):
+            for name in files:
+                fp = os.path.join(root, name)
+                if now - os.path.getmtime(fp) > max_age_s:
+                    os.remove(fp)
+        with contextlib.suppress(OSError):
+            # A fresh (or just emptied) folder has a new mtime, so it waits for the next week
+            if root != folder and not os.listdir(root) and now - os.path.getmtime(root) > max_age_s:
+                os.rmdir(root)
 
 def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], pt: ProgressTracker = NoProgress):
     """
@@ -192,8 +201,6 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
         raise ProgressError('Izbrano območje je preveliko')
     logger.info(f'Getting {len(tiles)} GURS tiles. - ({layer}, level {level}, {res} m/px)')
 
-    layer_cache_dir = get_cache_dir(os.path.join('tiles', layer.replace(':', '_')))
-    prune_old_files(layer_cache_dir, GURS_CACHE_MAX_AGE_S)
     cache_dir = get_cache_dir(os.path.join('tiles', layer.replace(':', '_'), str(level)))
     session = requests.Session()
     session.headers['User-Agent'] = GURS_USER_AGENT
@@ -254,9 +261,12 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
     bounds_hash = get_cache_index(cache_key)
     raster_cache_fn = os.path.join(get_cache_dir('raster'), f'{bounds_hash}.npy')
 
-    # GURS mosaics expire together with their tiles
-    expired = raster_type in GURS_LAYERS and os.path.exists(raster_cache_fn) and \
-        time.time() - os.path.getmtime(raster_cache_fn) > GURS_CACHE_MAX_AGE_S
+    # Tiles from web servers (and mosaics made from them) are kept for a week
+    is_web = raster_folder.startswith('https://')
+    if is_web:
+        prune_old_files(get_cache_dir('tiles'), TILE_CACHE_MAX_AGE_S)
+    expired = is_web and os.path.exists(raster_cache_fn) and \
+        time.time() - os.path.getmtime(raster_cache_fn) > TILE_CACHE_MAX_AGE_S
     if os.path.exists(raster_cache_fn) and USE_CACHE and not expired:
         pt.step(0.9)
         mosaic = np.load(raster_cache_fn)
