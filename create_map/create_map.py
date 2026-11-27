@@ -313,7 +313,8 @@ def get_transform_for_image(filename: str, world_file: Optional[str], width: int
                     raise ProgressError(f'Neveljavna oblika stranske datoteke za sloj "{layer_name}"')
                 
                 A, D, B, E, C, F = paramters
-                return rasterio.transform.Affine(A, B, C, D, E, F)
+                # World file C, F is the top-left pixel center, rasterio expects its corner
+                return rasterio.transform.Affine(A, B, C, D, E, F) * rasterio.transform.Affine.translation(-0.5, -0.5)
         except ProgressError as e:
             raise e           
         except Exception as e:
@@ -1809,7 +1810,8 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     raster_img.save(os.path.join(this_work_dir, f'osnova-{file_bounds}.png'))
     pt.step(0.8)
 
-    transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *raster_img.size)
+    # World file C, F is the top-left pixel center
+    transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *raster_img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
     world_file = [
         f'{transform.a}\n',
         f'{transform.d}\n',
