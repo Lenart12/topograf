@@ -32,12 +32,12 @@
         break;
       }
       current_progress = await progress_request.json() as ProgressProccess;
-      if (current_progress.progress >= 100) {
+      if ((current_progress.progress ?? 0) >= 100) {
         break;
       }
       console.log(current_progress);
       progress = current_progress.progress;
-      message = current_progress.message;
+      message = current_progress.message ?? message;
     }
   }
 
