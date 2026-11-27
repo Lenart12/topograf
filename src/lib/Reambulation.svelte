@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import { FormatMapReambulationRequest } from '$lib/api/dto';
-	import { base_request } from '$lib/map_settings';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
+	import { base_request, gurs_res, GURS_MAX_DETAIL_RES } from '$lib/map_settings';
 
 	export let reambulation_layers: FileList;
 
@@ -64,8 +64,8 @@
 							Za začetek prenesi reambulacijske sloje. V .zip datoteki se nahajajo naslednji sloji:
 							prazen sloj, na katerega lahko narišeš svoje popravke (reambulacija), tvoj izbran
 							rasterski sloj, ki služi kot podlaga za risanje (osnova), sloj, ki vsebuje mrežo v
-							izbranem koordinatnem sistemu (koordinate), ter lidar senčenje (pas) in ortofoto (pof)
-							Geodetske uprave RS. Sloja pas in pof imata večjo ločljivost, zato ju v urejevalniku
+							izbranem koordinatnem sistemu (koordinate), ter lidar senčenje (PAS) in ortofoto (POF)
+							Geodetske uprave RS. Sloja PAS in POF imata večjo ločljivost, zato ju v urejevalniku
 							slik pomanjšaj na velikost ostalih slojev. Zraven so še podane istoimenske .pgw
 							datoteke, ki omogočajo hitrejši vnos teh slojev v GIS programe. <br /> <br />
 
@@ -120,9 +120,74 @@
 				</AccordionItem>
 			</Accordion>
 
-			<div>
+			<div class="card p-4 space-y-2">
+				<h4 class="h4">
+					Prenesi reambulacijske sloje <iconify-icon icon="mdi:download"></iconify-icon>
+				</h4>
+				{#if $gurs_res > GURS_MAX_DETAIL_RES}
+					<div class="variant-soft-warning p-4 rounded-container-token">
+						<p>
+							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+							Izbrano območje je preveliko za največjo podrobnost slojev PAS in POF. Uporabljena bo ločljivost
+							{$gurs_res.toLocaleString('sl-SI')} m/piksel namesto
+							{GURS_MAX_DETAIL_RES.toLocaleString('sl-SI')} m/piksel. Za več podrobnosti izberi manjše
+							območje (večje merilo ali manjši format karte).
+						</p>
+					</div>
+				{/if}
+				<div class="flex flex-col justify-center items-center gap-2">
+					<div class="flex justify-center w-100%">
+						{#if download}
+							<a class="btn variant-filled-primary" href={download.url} download={download.name}
+								>Prenesi reambulacijske sloje <iconify-icon icon="mdi:download"></iconify-icon></a
+							>
+						{/if}
+					</div>
+					{#if get_reambulation_layers_promise}
+						{#await get_reambulation_layers_promise}
+							<div class="flex justify-center">
+								<RequestProgressBar request_type="map_reambulation" bind:progress_id />
+							</div>
+						{:then value}
+							<div class="variant-filled-info text-center">
+								<p>{value}</p>
+							</div>
+							<button class="btn variant-filled-primary" on:click={get_reambulation_layers}>
+								Ustvari nove reambulacijske sloje <iconify-icon icon="mdi:layers-plus"
+								></iconify-icon>
+							</button>
+						{:catch error}
+							<div class="variant-filled-error text-center">
+								<p>
+									<iconify-icon icon="material-symbols:error"></iconify-icon>Ups, prišlo je do
+									napake.
+								</p>
+								<cite
+									><iconify-icon icon="material-symbols:chat-error-sharp"></iconify-icon>
+									{error.message}</cite
+								>
+							</div>
+							<div class="flex justify-center w-100% mt-4">
+								<button
+									class="btn variant-filled-primary inline-block"
+									on:click={get_reambulation_layers}
+									>Poizkusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
+								>
+							</div>
+						{/await}
+					{:else}
+						<button class="btn variant-filled-primary" on:click={get_reambulation_layers}>
+							Ustvari nove reambulacijske sloje <iconify-icon icon="mdi:layers-plus"></iconify-icon>
+						</button>
+					{/if}
+				</div>
+			</div>
+
+			<div class="card p-4 space-y-2">
 				<label for="reambulation_layer">
-					<h3 class="h3">Reambulacijski sloji</h3>
+					<h4 class="h4">
+						Naloži reambulacijske sloje <iconify-icon icon="mdi:upload"></iconify-icon>
+					</h4>
 				</label>
 				<p class="text-sm">Izbereš lahko več datotek hkrati.</p>
 				<input
@@ -133,50 +198,6 @@
 					multiple
 					bind:files={reambulation_layers}
 				/>
-			</div>
-			<div class="flex flex-col justify-center items-center gap-2">
-				<div class="flex justify-center w-100%">
-					{#if download}
-						<a class="btn variant-filled-primary" href={download.url} download={download.name}
-							>Prenesi reambulacijske sloje <iconify-icon icon="mdi:download"></iconify-icon></a
-						>
-					{/if}
-				</div>
-				{#if get_reambulation_layers_promise}
-					{#await get_reambulation_layers_promise}
-						<div class="flex justify-center">
-							<RequestProgressBar request_type="map_reambulation" bind:progress_id />
-						</div>
-					{:then value}
-						<div class="variant-filled-info text-center">
-							<p>{value}</p>
-						</div>
-						<button class="btn variant-filled-primary" on:click={get_reambulation_layers}>
-							Ustvari nove reambulacijske sloje <iconify-icon icon="mdi:layers-plus"></iconify-icon>
-						</button>
-					{:catch error}
-						<div class="variant-filled-error text-center">
-							<p>
-								<iconify-icon icon="material-symbols:error"></iconify-icon>Ups, prišlo je do napake.
-							</p>
-							<cite
-								><iconify-icon icon="material-symbols:chat-error-sharp"></iconify-icon>
-								{error.message}</cite
-							>
-						</div>
-						<div class="flex justify-center w-100% mt-4">
-							<button
-								class="btn variant-filled-primary inline-block"
-								on:click={get_reambulation_layers}
-								>Poizkusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
-							>
-						</div>
-					{/await}
-				{:else}
-					<button class="btn variant-filled-primary" on:click={get_reambulation_layers}>
-						Ustvari nove reambulacijske sloje <iconify-icon icon="mdi:layers-plus"></iconify-icon>
-					</button>
-				{/if}
 			</div>
 		</div>
 	</svelte:fragment>

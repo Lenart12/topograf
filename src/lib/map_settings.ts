@@ -36,3 +36,14 @@ export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
 		map_size_h_m: landscape ? short : long
 	};
 });
+
+// GURS tile levels in m/px, finest last. Mirrors the level choice in create_map/raster.py (get_raster_map_gurs)
+const GURS_LEVEL_RES = [2.8, 1.4, 0.7, 0.28, 0.14, 0.07];
+// Finest level with real detail, the orthophoto is about 0.25 m
+export const GURS_MAX_DETAIL_RES = 0.28;
+
+// m/px that PAS and POF will be fetched at for the current area
+export const gurs_res = derived(map_settings, (s) => {
+	const wanted = (s.map_e - s.map_w) / 3600;
+	return GURS_LEVEL_RES.find((res) => res <= wanted) ?? GURS_LEVEL_RES[GURS_LEVEL_RES.length - 1];
+});
