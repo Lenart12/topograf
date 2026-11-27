@@ -15,7 +15,7 @@ import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic
+from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster
@@ -488,9 +488,11 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
             logos.append(None)
             continue
         try:
-            logo = Image.open(fn)
+            logo = Image.open(fn, formats=UPLOAD_IMAGE_FORMATS)
         except Image.UnidentifiedImageError as e:
-            raise ProgressError(f'{side} slika ni v podprtem formatu.') from e
+            raise ProgressError(f'{side} slika ni v podprtem formatu (PNG, JPEG, WEBP).') from e
+        except Image.DecompressionBombError as e:
+            raise ProgressError(f'{side} slika je prevelika.') from e
         logo.thumbnail(((y1 - y0) * 0.8, (y1 - y0) * 0.8))
         logos.append(logo)
 
@@ -674,6 +676,8 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         r.raster_source = os.path.basename(r.raster_source)
     r.slikal = os.path.basename(r.slikal)
     r.slikad = os.path.basename(r.slikad)
+    r.reambulation_layers = [os.path.basename(l)[32 + 1:] for l in r.reambulation_layers] # Strip "<md5>-"
+    r.dmv125_folder = ''
     write_atomic(output_conf, lambda f: f.write(r.model_dump_json().encode()))
     pt.step(1)
     pt.msg('Končano')

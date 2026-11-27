@@ -4,15 +4,14 @@ import { TEMP_FOLDER } from '$env/static/private';
 import { error } from '@sveltejs/kit';
 import notFoundLimiter from '$lib/scan_protection';
 
+const MAP_FILES = ['map.pdf', 'cp_report.pdf', 'thumbnail.webp', 'conf.json'];
+
 export async function GET(event) {
   const { map_id, file_name } = event.params;
 
-  const maps_folder = `${TEMP_FOLDER}/maps`;
-  const file_path = `${maps_folder}/${map_id}/${file_name}`;
-  const file_path_abs = fs.realpathSync(file_path);
-
-  if (!file_path_abs.startsWith(fs.realpathSync(maps_folder))) return new Response('Path traversal detected', { status: 400 });
-  if (!fs.existsSync(file_path_abs)) {
+  // Only the files a finished map has; map_id is checked as hex by the param matcher, so no path tricks are possible
+  const file_path_abs = `${TEMP_FOLDER}/maps/${map_id}/${file_name}`;
+  if (!MAP_FILES.includes(file_name) || !fs.existsSync(file_path_abs) || !fs.statSync(file_path_abs).isFile()) {
     if (await notFoundLimiter.check(event)) {
       console.error('Rate limit exceeded [404]:', event.getClientAddress(), event.url.pathname);
       throw error(429, 'Preveč zahtev');

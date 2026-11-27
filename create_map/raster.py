@@ -20,7 +20,7 @@ import urllib3
 import xyzservices
 from PIL import Image, ImageChops
 import dto
-from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic
+from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic, UPLOAD_IMAGE_FORMATS
 from progress import ProgressTracker, NoProgress, ProgressError
 
 def get_raster_map_bounds(raster_folder: str, pt: ProgressTracker = NoProgress):
@@ -422,7 +422,11 @@ def reambulate_raster(raster: Image.Image, bounds: tuple[float], layer_files: li
 
     for png_file, world_file in pt.over_range(0.1, 1, layers):
         # Premultiplied alpha so transparent pixels don't bleed dark fringes when resampling
-        oimg = Image.open(png_file).convert('RGBa')
+        layer_name = os.path.basename(png_file)[32 + 1:]
+        try:
+            oimg = Image.open(png_file, formats=UPLOAD_IMAGE_FORMATS).convert('RGBa')
+        except (Image.UnidentifiedImageError, Image.DecompressionBombError) as e:
+            raise ProgressError(f'Sloj "{layer_name}" ni v podprtem formatu ali je prevelik') from e
         otransform = get_transform_for_image(png_file, world_file, *oimg.size)
         # Base pixel -> overlay pixel, covers scale, rotation and skew
         m = ~otransform * base_transform

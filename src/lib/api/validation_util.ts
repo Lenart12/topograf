@@ -1,7 +1,7 @@
 import crypto_js from 'crypto-js';
 import { TEMP_FOLDER } from '$env/static/private';
 const { MD5 } = crypto_js;
-import fs from "node:fs";
+import { createHash } from "node:crypto";
 
 export class TopoFormData {
   fd: FormData;
@@ -17,7 +17,10 @@ export class TopoFormData {
     if (isNaN(value)) throw new Error(`Napačna vrednost za ${key}`);
     return value;
   }
-  async get_file(key: string, skip_write?: boolean, required?: boolean): Promise<string> {
+  // Files are only collected here (path -> data), the request writes them later, see MapCreateRequest.write_uploads
+  uploads = new Map<string, Uint8Array>();
+
+  async get_file(key: string, required?: boolean): Promise<string> {
     if (!this.fd.has(key)) {
       if (required) throw new Error(`Manjka datoteka za ${key}`);
       return '';
@@ -25,14 +28,18 @@ export class TopoFormData {
 
     const file = this.fd.get(key);
     if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za ${key}`);
-    if (file.size > 20 * 1024 * 1024) throw new Error(`Datoteka za ${key} je prevelika (max 20MiB)`);
-    const ab = await file.arrayBuffer();
-    const hash = MD5(crypto_js.lib.WordArray.create(ab)).toString();
-    const dest_dir = `${TEMP_FOLDER}/uploads`;
-    if (!skip_write && !fs.existsSync(dest_dir)) fs.mkdirSync(dest_dir, { recursive: true });
-    const ext = file.name.split('.').pop();
-    const dest = `${dest_dir}/${hash}.${ext}`;
-    if (!skip_write) await fs.promises.writeFile(dest, new Uint8Array(ab));
+    const ext = file.name.split('.').pop() ?? '';
+    if (!/^[a-z0-9]{1,5}$/i.test(ext)) throw new Error(`Napačna končnica datoteke za ${key}`);
+    return this.add_upload(file, (hash) => `${hash}.${ext}`);
+  }
+
+  async add_upload(file: File, name: (hash: string) => string): Promise<string> {
+    if (file.size > 20 * 1024 * 1024) throw new Error(`Datoteka ${file.name} je prevelika (max 20MiB)`);
+    const data = new Uint8Array(await file.arrayBuffer());
+    // Node's md5, crypto-js blocked the server for ~0.7 s per 20 MB
+    const hash = createHash('md5').update(data).digest('hex');
+    const dest = `${TEMP_FOLDER}/uploads/${name(hash)}`;
+    this.uploads.set(dest, data);
     return dest;
   }
 }

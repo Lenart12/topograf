@@ -19,8 +19,7 @@ export async function POST(event) {
 
   let validated: MapCreateRequest;
   try {
-    const skip_write_files = preflight;
-    validated = await MapCreateRequest.validate(await request.formData(), skip_write_files);
+    validated = await MapCreateRequest.validate(await request.formData());
   } catch (error) {
     let error_message = '';
     if (error instanceof Error) error_message = error.message;
@@ -61,6 +60,7 @@ export async function POST(event) {
   }
 
   try {
+    await validated.write_uploads();
     await runCreateMapPy(validated, ...pt);
     console.log(`[${validated.id}] Map created`);
     return new Response(validated.id);
@@ -73,10 +73,6 @@ export async function POST(event) {
     return new Response("Interna napaka pri ustvarjanju karte", { status: 500 });
   } finally {
     CreateMapProgress.finishRun(validated.id);
-    if (validated.slikal && fs.existsSync(validated.slikal)) await fs.promises.unlink(validated.slikal);
-    if (validated.slikad && fs.existsSync(validated.slikad)) await fs.promises.unlink(validated.slikad);
-    for (const file of validated.reambulation_layers) {
-      if (fs.existsSync(file)) await fs.promises.unlink(file);
-    }
+    await validated.remove_uploads();
   }
 }

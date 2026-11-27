@@ -46,7 +46,7 @@ class ControlPointsConfig(BaseModel):
     cp_center_dot: bool = False  # dot in the centre of circles, triangles and the finish
     cp_line_start_offset: float # offset for the start of the line in meters
     cp_font: ControlPointFont  # font for the control point name
-    cps: List[ControlPointOptions]
+    cps: List[ControlPointOptions] = Field(max_length=100) # Same limit as src/lib/api/validation.ts
     bounds: Optional[Tuple[float, float, float, float]] = None
 
 
@@ -137,11 +137,17 @@ class MapCreateRequest(MapBaseRequest):
     @field_validator('target_scale')
     @classmethod
     def validate_target_scale(cls, v: int) -> int:
-        if v < 1000:
-            raise ValueError('Merilo je napačno ali preveliko (max 1:1000)')
-        if v > 100000:
-            raise ValueError('Merilo je napačno ali preveliko (max 1:100000)')
+        if v < 1000 or v > 100000:
+            raise ValueError('Merilo mora biti celo število med 1:1000 in 1:100000')
         return v
+
+    @model_validator(mode='after')
+    def validate_control_points_inside(self) -> 'MapCreateRequest':
+        # Points far off the map would only cost report previews and tile downloads, 500 m slack like validation.ts
+        for cp in self.control_points.cps:
+            if not (self.map_w - 500 <= cp.e <= self.map_e + 500 and self.map_s - 500 <= cp.n <= self.map_n + 500):
+                raise ValueError('Kontrolna točka je izven območja karte')
+        return self
 
     @field_validator('naslov1')
     @classmethod

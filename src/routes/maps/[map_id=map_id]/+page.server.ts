@@ -10,7 +10,7 @@ export const load = (async (event) => {
   // Load map pdf and config
   const map_path = `${TEMP_FOLDER}/maps/${map_id}`;
 
-  if (!fs.existsSync(map_path)) {
+  if (!fs.existsSync(`${map_path}/conf.json`)) { // conf.json is written last, a failed run leaves the folder without it
     if (await notFoundLimiter.check(event)) {
       console.error('Rate limit exceeded [404]:', event.getClientAddress(), event.url.pathname);
       throw error(429, 'Preveč zahtev');

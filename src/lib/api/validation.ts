@@ -3,8 +3,8 @@ import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
 import type { RasterType, ControlPointsConfig } from "./dto"
-import crypto_js from 'crypto-js';
-const { MD5 } = crypto_js;
+import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 export type RequestType = 'map_preview' | 'create_map' | 'map_reambulation';
 
@@ -116,7 +116,7 @@ export class MapCreateRequest extends MapBaseRequest {
     this.naslov2 = tfd.get('naslov2');
     if (this.naslov2.length > 30) throw new Error('Naslov (2) je predolg (max 30 znakov)');
     this.dodatno = tfd.get('dodatno');
-    if (this.dodatno.length > 70) throw new Error('Dodatna vrstica je predolgo (max 70 znakov)');
+    if (this.dodatno.length > 70) throw new Error('Dodatna vrstica je predolga (max 70 znakov)');
     this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
     this.slikal = ''
     this.slikad = ''
@@ -128,45 +128,49 @@ export class MapCreateRequest extends MapBaseRequest {
       throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
     }
     if (!Array.isArray(this.control_points.cps)) throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
+    // Same limits as create_map/dto.py: each point costs a report preview, far-off points only cost tile downloads
+    if (this.control_points.cps.length > 100) throw new Error('Preveč kontrolnih točk (max 100)');
+    for (const cp of this.control_points.cps) {
+      if (!(cp.e >= this.map_w - 500 && cp.e <= this.map_e + 500 && cp.n >= this.map_s - 500 && cp.n <= this.map_n + 500))
+        throw new Error('Kontrolna točka je izven območja karte');
+    }
     this.dmv125_folder = DMV125_FOLDER;
   }
 
-  public static async validate(fd: FormData, skip_write_files = false) {
+  public static async validate(fd: FormData) {
     let tfd = new TopoFormData(fd)
     const validated = new MapCreateRequest(tfd);
-    try {
-      validated.slikal = await tfd.get_file('slikal', skip_write_files);
-      validated.slikad = await tfd.get_file('slikad', skip_write_files);
-    } catch (error) {
-      if (validated.slikal) await fs.promises.unlink(validated.slikal);
-      if (validated.slikad) await fs.promises.unlink(validated.slikad);
-      throw error;
+    validated.slikal = await tfd.get_file('slikal');
+    validated.slikad = await tfd.get_file('slikad');
+    for (const file of fd.getAll('reambulation_layers')) {
+      if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za reambulacijo`);
+      if (file.name.includes('/') || file.name.includes('\\')) throw new Error(`Napačno ime datoteke za reambulacijo`);
+      // create_map/raster.py strips the "<md5>-" prefix to get the layer name
+      validated.reambulation_layers.push(await tfd.add_upload(file, (hash) => `${hash}-${file.name}`));
     }
-
-    const local_layers: string[] = []
-    try {
-      const layers = fd.getAll('reambulation_layers')
-      const dest_dir = `${TEMP_FOLDER}/uploads`;
-      if (!skip_write_files && !fs.existsSync(dest_dir)) fs.mkdirSync(dest_dir, { recursive: true });
-      for (const file of layers) {
-        if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za reambulacijo`);
-        if (file.size > 20 * 1024 * 1024) throw new Error(`Datoteka za ${file.name} je prevelika (max 20MiB)`);
-        if (file.name.includes('/') || file.name.includes('\\')) throw new Error(`Napačno ime datoteke za reambulacijo`);
-        const ab = await file.arrayBuffer();
-        const hash = MD5(crypto_js.lib.WordArray.create(ab)).toString();
-        const dest = `${dest_dir}/${hash}-${file.name}`;
-        if (!skip_write_files) await fs.promises.writeFile(dest, new Uint8Array(ab));
-        local_layers.push(dest);
-      }
-      validated.reambulation_layers = local_layers
-    } catch (error) {
-      for (const layer of local_layers) {
-        await fs.promises.unlink(layer);
-      }
-      throw error;
-    }
+    validated.#uploads = tfd.uploads;
 
     validated.id = get_request_id(validated);
     return validated;
+  }
+
+  // Uploads are only written after the cache and rate limit checks, each request into its own folder, so concurrent
+  // requests with the same logo don't delete each other's files and rejected requests leave nothing behind
+  #uploads = new Map<string, Uint8Array>();
+  #upload_dir = '';
+
+  async write_uploads() {
+    if (this.#uploads.size === 0) return;
+    this.#upload_dir = `${TEMP_FOLDER}/uploads/${randomUUID()}`;
+    await fs.promises.mkdir(this.#upload_dir, { recursive: true });
+    const moved = (p: string) => (p ? `${this.#upload_dir}/${path.basename(p)}` : p);
+    for (const [p, data] of this.#uploads) await fs.promises.writeFile(moved(p), data);
+    this.slikal = moved(this.slikal as string);
+    this.slikad = moved(this.slikad as string);
+    this.reambulation_layers = this.reambulation_layers.map(moved);
+  }
+
+  async remove_uploads() {
+    if (this.#upload_dir) await fs.promises.rm(this.#upload_dir, { recursive: true, force: true });
   }
 }
