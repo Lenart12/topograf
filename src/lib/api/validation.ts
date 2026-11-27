@@ -46,7 +46,7 @@ class MapBaseRequest {
         case 'dtk10': return DTK10_FOLDER;
         case 'dtk5': return DTK5_FOLDER;
         case 'pas':
-        case 'pof': return 'https://ipi.eprostor.gov.si/gwc-si-gurs-dts/service/wmts';
+        case 'pof': return 'https://ipi.eprostor.gov.si/gwc-si-gurs-dts/service/wmts'; // Same as GURS_WMTS_URL in create_map/raster.py
         case 'osm': return 'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png';
         case 'otm': return 'https://tile.opentopomap.org/{z}/{x}/{y}.png';
         case '': return '';

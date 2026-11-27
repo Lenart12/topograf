@@ -18,7 +18,7 @@ import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, GRID_MARGIN_M, USE_CACHE, get_cache_dir, deg_to_deg_min_sec
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
-from raster import get_raster_map, reambulate_raster
+from raster import GURS_WMTS_URL, get_raster_map, reambulate_raster
 
 def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
     """
@@ -691,8 +691,15 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
 
     pt.msg('Pridobivanje rasterskih podatkov')
-    raster_layer = get_raster_map(r.raster_type, r.raster_source, r.zoom_adjust, bounds, pt.sub(0.3, 0.4))
+    raster_layer = get_raster_map(r.raster_type, r.raster_source, r.zoom_adjust, bounds, pt.sub(0.1, 0.2))
     raster_img = Image.fromarray(rasterio.plot.reshape_as_image(raster_layer), 'RGB')
+
+    # GURS lidar hillshade and orthophoto as extra drawing references, at their own resolution
+    pt.msg('Pridobivanje slojev PAS in POF')
+    extra_layers = {}
+    for name, raster_type, sub in [('pas', dto.RasterType.PAS, (0.2, 0.3)), ('pof', dto.RasterType.POF, (0.3, 0.4))]:
+        layer = get_raster_map(raster_type, GURS_WMTS_URL, 0, bounds, pt.sub(*sub))
+        extra_layers[name] = Image.fromarray(rasterio.plot.reshape_as_image(layer), 'RGB')
 
     pt.msg('Ustvarjanje reambulacijskega sloja')
     reambulation_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
@@ -714,21 +721,16 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     grid_img.save(os.path.join(this_work_dir, f'koordinate-{file_bounds}.png'))
     pt.step(0.7)
     raster_img.save(os.path.join(this_work_dir, f'osnova-{file_bounds}.png'))
+    for name, img in extra_layers.items():
+        img.save(os.path.join(this_work_dir, f'{name}-{file_bounds}.png'))
     pt.step(0.8)
 
-    # World file C, F is the top-left pixel center
-    transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *raster_img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
-    world_file = [
-        f'{transform.a}\n',
-        f'{transform.d}\n',
-        f'{transform.b}\n',
-        f'{transform.e}\n',
-        f'{transform.c}\n',
-        f'{transform.f}\n',
-    ]
-    for name in ['osnova', 'koordinate', 'reambulacija']:
+    images = {'osnova': raster_img, 'koordinate': grid_img, 'reambulacija': reambulation_img, **extra_layers}
+    for name, img in images.items():
+        # World file C, F is the top-left pixel center
+        transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
         with open(os.path.join(this_work_dir, f'{name}-{file_bounds}.pgw'), 'w') as f:
-            f.writelines(world_file)
+            f.writelines(f'{v}\n' for v in (transform.a, transform.d, transform.b, transform.e, transform.c, transform.f))
 
     pt.msg('Arhiviranje slojev')
     dst_dir = get_cache_dir('reambulations')

@@ -63,8 +63,10 @@
 
 							Za začetek prenesi reambulacijske sloje. V .zip datoteki se nahajajo naslednji sloji:
 							prazen sloj, na katerega lahko narišeš svoje popravke (reambulacija), tvoj izbran
-							rasterski sloj, ki služi kot podlaga za risanje (osnova), in sloj, ki vsebuje mrežo v
-							izbranem koordinatnem sistemu (koordinate). Zraven so še podane istoimenske .pgw
+							rasterski sloj, ki služi kot podlaga za risanje (osnova), sloj, ki vsebuje mrežo v
+							izbranem koordinatnem sistemu (koordinate), ter lidar senčenje (pas) in ortofoto (pof)
+							Geodetske uprave RS. Sloja pas in pof imata večjo ločljivost, zato ju v urejevalniku
+							slik pomanjšaj na velikost ostalih slojev. Zraven so še podane istoimenske .pgw
 							datoteke, ki omogočajo hitrejši vnos teh slojev v GIS programe. <br /> <br />
 
 							Vse .png datoteke naložiš v urejevalniku slik (Photoshop/GIMP/Inkscape) kot svoj sloj
