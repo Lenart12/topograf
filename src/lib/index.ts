@@ -8,6 +8,6 @@ export function get_cp_name(cp: ControlPoint, control_points: ControlPoint[]) {
   const index = control_points.findIndex((c) => c.id === cp.id);
   if (index === -1) return '???';
   if (index === 0) return 'START';
-  if (index === control_points.length - 1 && !cp.options.connect_next) return 'FINISH';
+  if (cp.options.kind === 'finish' || (index === control_points.length - 1 && !cp.options.connect_next)) return 'FINISH';
   return `KT${index}`;
 }

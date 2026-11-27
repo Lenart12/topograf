@@ -19,7 +19,7 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
       return cp.name
   if i == 0:
       return 'START'
-  if i == cp_count - 1 and cp.connect_next == False:
+  if cp.kind == dto.ControlPointKind.FINISH or (i == cp_count - 1 and cp.connect_next == False):
       return 'FINISH'
           
   return f'KT{i}'
@@ -53,6 +53,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     cp_line_start_offset = m_to_px(control_point_settings.cp_line_start_offset)
 
     cp_count = len(control_points)
+    # IOF finish: 5 mm and 7 mm circles around a 6 mm control circle
+    FINISH_INNER, FINISH_OUTER = 5 / 6, 7 / 6
     
     # Recalculate the names and positions of the control points
     for i, cp in enumerate(control_points):
@@ -76,6 +78,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
             return cp_dot_size_px * 2 # Add some margin to the dot
         elif cp.kind == dto.ControlPointKind.POINT:
             return 0
+        elif cp.kind == dto.ControlPointKind.FINISH:
+            return cp_size_px * FINISH_OUTER
         return cp_size_px
     
     def triangle_points(x, y):
@@ -89,10 +93,10 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         cp_draw.polygon(triangle_points(x, y), outline=col, width=cp_lines_width_px)
 
     
-    def draw_circle_cp(x, y, col):
+    def draw_circle_cp(x, y, col, r=cp_size_px):
         cp_draw.ellipse(
-            (x - cp_size_px, y - cp_size_px,
-             x + cp_size_px, y + cp_size_px),
+            (x - r, y - r,
+             x + r, y + r),
              outline=col, width=cp_lines_width_px)
         
     def is_connected(i):
@@ -220,6 +224,9 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
             draw_triangle_cp(x, y, cp.color)
         elif cp.kind == dto.ControlPointKind.CIRCLE:
             draw_circle_cp(x, y, cp.color)
+        elif cp.kind == dto.ControlPointKind.FINISH:
+            draw_circle_cp(x, y, cp.color, cp_size_px * FINISH_INNER)
+            draw_circle_cp(x, y, cp.color, cp_size_px * FINISH_OUTER)
         elif cp.kind in (dto.ControlPointKind.DOT, dto.ControlPointKind.POINT):
             pass
         else:

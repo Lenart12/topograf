@@ -495,6 +495,10 @@
 								stroke-width="2"
 							/>
 							<circle r="1.5" fill={cp.options.color} />
+						{:else if cp.options.kind === 'finish'}
+							<circle r="7.5" fill="none" stroke={cp.options.color} stroke-width="2" />
+							<circle r="10.5" fill="none" stroke={cp.options.color} stroke-width="2" />
+							<circle r="1.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'dot'}
 							<circle r="2.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'point'}

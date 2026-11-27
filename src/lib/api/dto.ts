@@ -9,7 +9,7 @@ export type ControlPointOptions = {
   // name of the control point (or undefined for automatic point names "START"->"KT1"->"KT2"->"CILJ")
   name: string | undefined;
   // type
-  kind: 'circle' | 'triangle' | 'dot' | 'skip' | 'point';
+  kind: 'circle' | 'triangle' | 'finish' | 'dot' | 'skip' | 'point';
   // color
   color: string;
   // line color

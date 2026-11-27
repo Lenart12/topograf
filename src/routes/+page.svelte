@@ -1018,6 +1018,7 @@
 														<option value="auto">Avtomatično</option>
 														<option value="circle">Krog</option>
 														<option value="triangle">Trikotnik</option>
+														<option value="finish">Cilj</option>
 														<option value="dot">Pika</option>
 														<option value="point">Lomna točka</option>
 														<option value="skip">Skrita</option>
@@ -1031,7 +1032,9 @@
 																	cp_default_kind == 'auto'
 																		? i == 0
 																			? 'triangle'
-																			: 'circle'
+																			: i == control_points.length - 1 && !cp.options.connect_next
+																				? 'finish'
+																				: 'circle'
 																		: cp_default_kind;
 																return cp;
 															});
@@ -1206,6 +1209,7 @@
 															>
 																<option value="circle">Krog</option>
 																<option value="triangle">Trikotnik</option>
+																<option value="finish">Cilj</option>
 																<option value="dot">Pika</option>
 																<option value="point">Lomna točka</option>
 																<option value="skip">Skrita</option>
