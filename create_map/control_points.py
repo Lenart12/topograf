@@ -66,14 +66,27 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         cp.y = y
 
 
+    cp_index = {id(cp): i for i, cp in enumerate(control_points)}
+
     def next_cp(i):
         return control_points[(i + 1) % cp_count]
     
     def prev_cp(i):
         return control_points[(i - 1) % cp_count]
     
+    triangle_kinds = (dto.ControlPointKind.TRIANGLE, dto.ControlPointKind.DIRECTED_TRIANGLE)
+
+    def triangle_heading(cp):
+        """Direction of the triangle tip, up unless directed to the next control point."""
+        i = cp_index[id(cp)]
+        nxt = next_cp(i)
+        if cp.kind == dto.ControlPointKind.DIRECTED_TRIANGLE and cp_count > 1 and (i < cp_count - 1 or cp.connect_next) and (nxt.x, nxt.y) != (cp.x, cp.y):
+            return math.atan2(nxt.y - cp.y, nxt.x - cp.x)
+        return -math.pi / 2
+
     def cp_radius(cp, theta):
-        if cp.kind == dto.ControlPointKind.TRIANGLE:
+        if cp.kind in triangle_kinds:
+            theta -= triangle_heading(cp) + math.pi / 2 # Formula is for a triangle pointing up
             return (cp_size_px - cp_lines_width_px / 2) / (2 * math.cos(math.acos(math.sin(3*(theta + math.pi)))/3)) # Circumradius of a triangle
         elif cp.kind == dto.ControlPointKind.DOT:
             return cp_dot_size_px * 2 # Add some margin to the dot
@@ -83,15 +96,12 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
             return cp_size_px * FINISH_OUTER
         return cp_size_px
     
-    def triangle_points(x, y):
-        return [
-            (x, y - cp_size_px),
-            (x + cp_size_px * math.cos(math.radians(30)), y + cp_size_px * math.sin(math.radians(30))),
-            (x - cp_size_px * math.cos(math.radians(30)), y + cp_size_px * math.sin(math.radians(30))),
-        ]
+    def triangle_points(cp):
+        heading = triangle_heading(cp)
+        return [(cp.x + cp_size_px * math.cos(heading + k * 2 * math.pi / 3), cp.y + cp_size_px * math.sin(heading + k * 2 * math.pi / 3)) for k in range(3)]
 
-    def draw_triangle_cp(x, y, col):
-        cp_draw.polygon(triangle_points(x, y), outline=col, width=cp_lines_width_px)
+    def draw_triangle_cp(cp):
+        cp_draw.polygon(triangle_points(cp), outline=cp.color, width=cp_lines_width_px)
 
     
     def draw_circle_cp(x, y, col, r=cp_size_px):
@@ -123,8 +133,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         return from_x, from_y, to_x, to_y
 
     def cp_shape(cp):
-        if cp.kind == dto.ControlPointKind.TRIANGLE:
-            return shapely.Polygon(triangle_points(cp.x, cp.y)).buffer(cp_lines_width_px / 2)
+        if cp.kind in triangle_kinds:
+            return shapely.Polygon(triangle_points(cp)).buffer(cp_lines_width_px / 2)
         return shapely.Point(cp.x, cp.y).buffer(max(cp_radius(cp, 0), cp_dot_size_px))
 
     visible = [i for i, cp in enumerate(control_points) if cp.kind != dto.ControlPointKind.SKIP]
@@ -210,8 +220,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         if i in segments:
             cp_draw.line(segments[i], fill=cp.color_line, width=cp_lines_width_px)
 
-        if cp.kind == dto.ControlPointKind.TRIANGLE:
-            draw_triangle_cp(x, y, cp.color)
+        if cp.kind in triangle_kinds:
+            draw_triangle_cp(cp)
         elif cp.kind == dto.ControlPointKind.CIRCLE:
             draw_circle_cp(x, y, cp.color)
         elif cp.kind == dto.ControlPointKind.FINISH:

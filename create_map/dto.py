@@ -16,6 +16,7 @@ class RasterType(str, Enum):
 class ControlPointKind(str, Enum):
     CIRCLE = "circle"
     TRIANGLE = "triangle"
+    DIRECTED_TRIANGLE = "directed_triangle"  # points to the next control point
     FINISH = "finish"
     DOT = "dot"
     SKIP = "skip"

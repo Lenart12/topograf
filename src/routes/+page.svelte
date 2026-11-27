@@ -1018,6 +1018,7 @@
 														<option value="auto">Avtomatično</option>
 														<option value="circle">Krog</option>
 														<option value="triangle">Trikotnik</option>
+														<option value="directed_triangle">Usmerjen trikotnik</option>
 														<option value="finish">Cilj</option>
 														<option value="dot">Pika</option>
 														<option value="point">Lomna točka</option>
@@ -1209,6 +1210,7 @@
 															>
 																<option value="circle">Krog</option>
 																<option value="triangle">Trikotnik</option>
+																<option value="directed_triangle">Usmerjen trikotnik</option>
 																<option value="finish">Cilj</option>
 																<option value="dot">Pika</option>
 																<option value="point">Lomna točka</option>

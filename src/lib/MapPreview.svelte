@@ -177,6 +177,23 @@
 		await tick();
 	};
 
+	// Degrees to turn the triangle so its tip points to the next control point, same rule as the print
+	function triangle_rotation(control_points: ControlPoint[], i: number) {
+		const cp = control_points[i];
+		const next = control_points[(i + 1) % control_points.length];
+		const last = i === control_points.length - 1;
+		if (
+			cp.options.kind !== 'directed_triangle' ||
+			control_points.length < 2 ||
+			(last && !cp.options.connect_next)
+		)
+			return 0;
+		const dx = next.options.e - cp.options.e;
+		const dy = cp.options.n - next.options.n; // Screen y grows down
+		if (dx === 0 && dy === 0) return 0;
+		return (Math.atan2(dy, dx) * 180) / Math.PI + 90;
+	}
+
 	function create_cp_line(from: LatLngTuple, to: LatLngTuple, style: PolylineOptions) {
 		return L.polyline([from, to], style).addTo(map);
 	}
@@ -481,14 +498,15 @@
 	<div hidden>
 		<div class="h1 center-transform" bind:this={initial_text}>Klikni na gumb ustvari predogled</div>
 		<div bind:this={cp_container}>
-			{#each control_points as cp (cp.id)}
+			{#each control_points as cp, i (cp.id)}
 				<div class="kt-marker" bind:this={cp.marker_html}>
 					<svg width="3em" viewBox="-12 -12 24 24" xmlns="http://www.w3.org/2000/svg">
 						{#if cp.options.kind === 'circle'}
 							<circle r="9" fill="none" stroke={cp.options.color} stroke-width="2" />
 							<circle r="1.5" fill={cp.options.color} />
-						{:else if cp.options.kind === 'triangle'}
+						{:else if cp.options.kind === 'triangle' || cp.options.kind === 'directed_triangle'}
 							<polygon
+								transform="rotate({triangle_rotation(control_points, i)})"
 								points="0,-10 8.66,5 -8.66,5"
 								fill="none"
 								stroke={cp.options.color}
