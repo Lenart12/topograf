@@ -556,7 +556,7 @@
 									<label
 										for="raster_dtk50"
 										class="p-2"
-										class:variant-filled-primary={raster_type == 'dtk50'}>DTK50 (2014-2023)</label
+										class:variant-filled-primary={raster_type == 'dtk50'}>DTK50 (2017-2025)</label
 									>
 
 									<input

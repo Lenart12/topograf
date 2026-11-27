@@ -488,7 +488,7 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         '': 'Topograf'
     }[raster_source]
     vir_attr = {
-        'dtk50': 'Geodetska uprava RS, 2023',
+        'dtk50': 'Geodetska uprava RS, 2025',
         'dtk25': 'Geodetska uprava RS, 1996',
         'dtk10': 'Geodetska uprava RS, 1994',
         'dtk5': 'Geodetska uprava RS, 1994',
