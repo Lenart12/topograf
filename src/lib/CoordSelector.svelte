@@ -18,7 +18,7 @@
 	export let edge_wgs84: boolean;
 	export let epsg: string;
 	// Paper margins around the map frame (N, E, S, W), same as grid_margin_m in create_map/common.py
-	$: map_border_m =
+	$: base_border_m =
 		epsg !== 'Brez'
 			? edge_wgs84
 				? [0.011, 0.0141, 0.0195, 0.0143]
@@ -26,6 +26,11 @@
 			: edge_wgs84
 				? [0.0092, 0.0107, 0.0177, 0.0109]
 				: [0.0045, 0.005, 0.0118, 0.005];
+	// Paper narrower than 20 cm gets a two-row footer with 11 mm more at the bottom
+	$: map_border_m =
+		map_size_w_m < 0.2
+			? [base_border_m[0], base_border_m[1], base_border_m[2] + 0.011, base_border_m[3]]
+			: base_border_m;
 
 	let L: typeof import('leaflet');
 	let map: Map;

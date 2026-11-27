@@ -21,12 +21,20 @@ GRID_MARGIN_NO_WGS84_NO_GRID_M = [0.0045, 0.005, 0.0118, 0.005]
 # With the WGS84 edge but no grid, its band between the frames shrinks to 2 mm (from 3.8 mm and 5.5 mm)
 GRID_MARGIN_NO_GRID_M = [0.0092, 0.0107, 0.0177, 0.0109]
 
-def grid_margin_m(edge_wgs84: bool, epsg: str) -> list[float]:
+# Narrower paper gets a two-row footer: the title on its own row above the scale and map info
+TWO_ROW_FOOTER_MAX_W_M = 0.2
+TWO_ROW_FOOTER_EXTRA_M = 0.011
+
+def grid_margin_m(edge_wgs84: bool, epsg: str, map_size_w_m: float) -> list[float]:
     """Paper margin around the map frame. Keep in sync with map_border_m in src/lib/CoordSelector.svelte"""
     grid = epsg != 'Brez'
     if edge_wgs84:
-        return GRID_MARGIN_M if grid else GRID_MARGIN_NO_GRID_M
-    return GRID_MARGIN_NO_WGS84_M if grid else GRID_MARGIN_NO_WGS84_NO_GRID_M
+        m = GRID_MARGIN_M if grid else GRID_MARGIN_NO_GRID_M
+    else:
+        m = GRID_MARGIN_NO_WGS84_M if grid else GRID_MARGIN_NO_WGS84_NO_GRID_M
+    if map_size_w_m < TWO_ROW_FOOTER_MAX_W_M:
+        return [m[0], m[1], m[2] + TWO_ROW_FOOTER_EXTRA_M, m[3]]
+    return m
 
 # Control point reporting settings
 CP_REPORT_PAGE_SIZE_M = (0.21, 0.297) # A4

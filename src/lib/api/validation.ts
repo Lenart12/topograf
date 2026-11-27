@@ -60,7 +60,7 @@ class MapBaseRequest {
     this.map_size_h_m = fd.get_number('map_size_h_m');
     if (this.map_size_w_m > 1) throw new Error('Velikost karte je prevelika (širina) (max 1m)');
     if (this.map_size_h_m > 1) throw new Error('Velikost karte je prevelika (višina) (max 1m)');
-    if (this.map_size_w_m < 0.1) throw new Error('Velikost karte je premajhna (širina) (min 0.1m)');
+    if (this.map_size_w_m < 0.14) throw new Error('Velikost karte je premajhna (širina) (min 14 cm)'); // Narrower footers overlap
     if (this.map_size_h_m < 0.1) throw new Error('Velikost karte je premajhna (višina) (min 0.1m)');
     this.output_folder = TEMP_FOLDER;
     if (!fs.existsSync(this.output_folder)) fs.mkdirSync(this.output_folder, { recursive: true });

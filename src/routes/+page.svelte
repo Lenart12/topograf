@@ -286,7 +286,7 @@
 											<input
 												class="input w-24"
 												type="number"
-												min="10"
+												min="14"
 												max="100"
 												step="0.1"
 												bind:value={$map_settings.custom_w_cm}
