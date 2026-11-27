@@ -60,9 +60,9 @@
 	let cp_line_start_offset: number = 0;
 	let cp_font: ControlPointFont = 'serif';
 	let cp_default_kind: string = 'auto';
-	let cp_default_color: string = '#ff0000';
+	let cp_default_color: string = '#a626ff';
 	let cp_default_connect: boolean = true;
-	let cp_default_line_color: string = '#ff0000';
+	let cp_default_line_color: string = '#a626ff';
 
 	let download_link: HTMLElement;
 
