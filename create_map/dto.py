@@ -41,6 +41,7 @@ class ControlPointFont(str, Enum):
 class ControlPointsConfig(BaseModel):
     cp_size: float  # size of the control point in meters
     cp_name_shadow: bool  # white outline around the name
+    cp_center_dot: bool = False  # dot in the centre of circles, triangles and the finish
     cp_line_start_offset: float # offset for the start of the line in meters
     cp_font: ControlPointFont  # font for the control point name
     cps: List[ControlPointOptions]

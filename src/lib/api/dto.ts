@@ -25,6 +25,8 @@ export type ControlPointsConfig = {
   cp_size: number;
   // add a drop shadow to the control point name
   cp_name_shadow: boolean
+  // dot in the centre of circles, triangles and the finish
+  cp_center_dot: boolean;
   // offset of the start of the line between the control points
   cp_line_start_offset: number;
   // font type for the control point name (Times New Roman or Arial)

@@ -31,6 +31,7 @@
 	export let cp_default_color: string;
 	export let cp_default_connect: boolean;
 	export let cp_default_line_color: string;
+	export let cp_center_dot: boolean;
 
 	export let clear_preview: () => void;
 	export let update_preview: () => Promise<void>;
@@ -503,7 +504,7 @@
 					<svg width="3.5em" viewBox="-14 -14 28 28" xmlns="http://www.w3.org/2000/svg">
 						{#if cp.options.kind === 'circle'}
 							<circle r="9" fill="none" stroke={cp.options.color} stroke-width="2" />
-							<circle r="1.5" fill={cp.options.color} />
+							{#if cp_center_dot}<circle r="1.5" fill={cp.options.color} />{/if}
 						{:else if cp.options.kind === 'triangle' || cp.options.kind === 'directed_triangle'}
 							<polygon
 								transform="rotate({triangle_rotation(control_points, i)})"
@@ -512,11 +513,11 @@
 								stroke={cp.options.color}
 								stroke-width="2"
 							/>
-							<circle r="1.5" fill={cp.options.color} />
+							{#if cp_center_dot}<circle r="1.5" fill={cp.options.color} />{/if}
 						{:else if cp.options.kind === 'finish'}
 							<circle r="7.2" fill="none" stroke={cp.options.color} stroke-width="2" />
 							<circle r="10.8" fill="none" stroke={cp.options.color} stroke-width="2" />
-							<circle r="1.5" fill={cp.options.color} />
+							{#if cp_center_dot}<circle r="1.5" fill={cp.options.color} />{/if}
 						{:else if cp.options.kind === 'dot'}
 							<circle r="2.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'point'}

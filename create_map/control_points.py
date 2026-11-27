@@ -222,8 +222,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         cp = control_points[i]
         x, y = cp.x, cp.y
 
-        # middle dot
-        if cp.kind != dto.ControlPointKind.POINT:
+        # middle dot, optional for symbols that have one
+        if cp.kind == dto.ControlPointKind.DOT or (control_point_settings.cp_center_dot and cp.kind != dto.ControlPointKind.POINT):
           cp_draw.ellipse(
               (x - cp_dot_size_px, y - cp_dot_size_px, x + cp_dot_size_px, y + cp_dot_size_px),
               fill=cp.color)

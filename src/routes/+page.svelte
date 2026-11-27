@@ -57,6 +57,7 @@
 
 	let control_points_size: number = 2.5; // ISOM 5 mm control circle
 	let cp_name_shadow: boolean = true;
+	let cp_center_dot: boolean = false; // ISOM symbols have no centre dot
 	let cp_line_start_offset: number = 0.5; // ISOM asks for a gap between line and circle
 	let cp_font: ControlPointFont = 'sans';
 	let cp_default_kind: string = 'auto';
@@ -215,6 +216,7 @@
 		const cp_json = {
 			cp_size: control_points_size / 1000,
 			cp_name_shadow,
+			cp_center_dot,
 			cp_line_start_offset: cp_line_start_offset / 1000,
 			cp_font,
 			cps: control_points.map((cp) => {
@@ -935,6 +937,7 @@
 								bind:cp_default_color
 								bind:cp_default_connect
 								bind:cp_default_line_color
+								{cp_center_dot}
 								bind:update_preview
 								bind:clear_preview={clear_map_preview}
 								bind:clear_cps
@@ -981,6 +984,20 @@
 														<SlideToggle
 															name="cp_name_shadow"
 															bind:checked={cp_name_shadow}
+															rounded="rounded-none"
+															size="sm"
+															background="variant-soft"
+															active="bg-primary-500"
+														/>
+													</div>
+												</div>
+
+												<div class="flex flex-row gap-2">
+													<div class="flex flex-row gap-2 items-center">
+														<label for="cp_center_dot">Pika v središču KT</label>
+														<SlideToggle
+															name="cp_center_dot"
+															bind:checked={cp_center_dot}
 															rounded="rounded-none"
 															size="sm"
 															background="variant-soft"
