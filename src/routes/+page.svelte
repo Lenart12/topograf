@@ -58,7 +58,7 @@
 	let control_points_size: number = 3;
 	let cp_name_shadow: boolean = false;
 	let cp_line_start_offset: number = 0;
-	let cp_font: ControlPointFont = 'serif';
+	let cp_font: ControlPointFont = 'sans';
 	let cp_default_kind: string = 'auto';
 	let cp_default_color: string = '#a626ff';
 	let cp_default_connect: boolean = true;

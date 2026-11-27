@@ -38,10 +38,11 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     cp_img = Image.new('RGBA', [int(p * map_supersample) for p in map_img.size], (0, 0, 0, 0))
     cp_draw = ImageDraw.Draw(cp_img)
 
+    font_px = 70 * map_supersample # 4 mm digit height in Arial at 318 DPI (IOF)
     if control_point_settings.cp_font == dto.ControlPointFont.SERIF:
-      cp_font = ImageFont.truetype('times.ttf', 60 * map_supersample)
+      cp_font = ImageFont.truetype('times.ttf', font_px)
     elif control_point_settings.cp_font == dto.ControlPointFont.SANS:
-      cp_font = ImageFont.truetype('arial.ttf', 60 * map_supersample)
+      cp_font = ImageFont.truetype('arial.ttf', font_px)
     else:
       raise ProgressError('Neveljavna pisava kontrolne točke')
 
