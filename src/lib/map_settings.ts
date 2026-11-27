@@ -5,8 +5,10 @@ import type { CreateMapBaseRequest, RasterType } from './api/dto';
 const PAPER = { a4: [0.297, 0.21], a3: [0.42, 0.297] };
 
 export const map_settings = writable({
-  velikost: 'a4' as 'a4' | 'a3',
-  postavitev: 'l' as 'l' | 'p', // landscape or portrait
+  velikost: 'a4' as 'a4' | 'a3' | 'custom',
+  postavitev: 'l' as 'l' | 'p', // landscape or portrait, ignored for custom
+  custom_w_cm: 29.7,
+  custom_h_cm: 21,
   target_scale: 25000,
   // Map area in D96/TM, set by CoordSelector (NaN until then)
   map_w: NaN,
@@ -24,8 +26,13 @@ export const map_settings = writable({
 
 // Fields every map request (preview, reambulation, create) shares
 export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
-  const [long, short] = PAPER[s.velikost];
-  const landscape = s.postavitev === 'l';
+  const [long, short] = s.velikost === 'custom' ? [0, 0] : PAPER[s.velikost];
+  const [w, h] =
+    s.velikost === 'custom'
+      ? [s.custom_w_cm / 100, s.custom_h_cm / 100]
+      : s.postavitev === 'l'
+        ? [long, short]
+        : [short, long];
   return {
     map_w: s.map_w,
     map_s: s.map_s,
@@ -35,8 +42,8 @@ export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
     raster_type: s.raster_type,
     zoom_adjust: s.zoom_adjust,
     pas_mix: s.pas_mix_on ? s.pas_mix : 0,
-    map_size_w_m: landscape ? long : short,
-    map_size_h_m: landscape ? short : long
+    map_size_w_m: w,
+    map_size_h_m: h
   };
 });
 

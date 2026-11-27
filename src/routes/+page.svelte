@@ -251,42 +251,80 @@
 											class="p-2"
 											class:variant-filled-primary={$map_settings.velikost == 'a3'}>A3</label
 										>
+										<input
+											hidden
+											type="radio"
+											id="velikost_custom"
+											bind:group={$map_settings.velikost}
+											value="custom"
+										/>
+										<label
+											for="velikost_custom"
+											class="p-2"
+											class:variant-filled-primary={$map_settings.velikost == 'custom'}
+											>Po meri</label
+										>
 									</div>
 								</div>
 
-								<div>
-									<h4 class="h4">Postavitev karte</h4>
-									<div class="btn-group variant-soft">
-										<input
-											hidden
-											type="radio"
-											id="postavitev_l"
-											bind:group={$map_settings.postavitev}
-											value="l"
-										/>
-										<label
-											for="postavitev_l"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.postavitev == 'l'}
-											><iconify-icon icon="material-symbols:crop-landscape-outline-sharp"
-											></iconify-icon></label
-										>
-										<input
-											hidden
-											type="radio"
-											id="postavitev_p"
-											bind:group={$map_settings.postavitev}
-											value="p"
-										/>
-										<label
-											for="postavitev_p"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.postavitev == 'p'}
-											><iconify-icon icon="material-symbols:crop-portrait-outline-sharp"
-											></iconify-icon></label
-										>
+								{#if $map_settings.velikost == 'custom'}
+									<div>
+										<h4 class="h4">Širina × višina (cm)</h4>
+										<div class="flex items-center gap-2">
+											<input
+												class="input w-24"
+												type="number"
+												min="10"
+												max="100"
+												step="0.1"
+												bind:value={$map_settings.custom_w_cm}
+											/>
+											×
+											<input
+												class="input w-24"
+												type="number"
+												min="10"
+												max="100"
+												step="0.1"
+												bind:value={$map_settings.custom_h_cm}
+											/>
+										</div>
 									</div>
-								</div>
+								{:else}
+									<div>
+										<h4 class="h4">Postavitev karte</h4>
+										<div class="btn-group variant-soft">
+											<input
+												hidden
+												type="radio"
+												id="postavitev_l"
+												bind:group={$map_settings.postavitev}
+												value="l"
+											/>
+											<label
+												for="postavitev_l"
+												class="p-2"
+												class:variant-filled-primary={$map_settings.postavitev == 'l'}
+												><iconify-icon icon="material-symbols:crop-landscape-outline-sharp"
+												></iconify-icon></label
+											>
+											<input
+												hidden
+												type="radio"
+												id="postavitev_p"
+												bind:group={$map_settings.postavitev}
+												value="p"
+											/>
+											<label
+												for="postavitev_p"
+												class="p-2"
+												class:variant-filled-primary={$map_settings.postavitev == 'p'}
+												><iconify-icon icon="material-symbols:crop-portrait-outline-sharp"
+												></iconify-icon></label
+											>
+										</div>
+									</div>
+								{/if}
 
 								<div>
 									<h4 class="h4">Merilo</h4>
