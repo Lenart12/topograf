@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { debounce } from 'ts-debounce';
 	import CoordSelector from '$lib/CoordSelector.svelte';
 	import { Accordion, AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
@@ -183,7 +184,7 @@
 	let suggested_title = '';
 
 	const set_title = debounce(async (lat: number, lon: number) => {
-		if (isNaN(lat) || isNaN(lon)) return;
+		if (!browser || isNaN(lat) || isNaN(lon)) return;
 
 		const response = await fetch(
 			`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=0&zoom=12`
