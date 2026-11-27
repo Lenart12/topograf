@@ -2,10 +2,10 @@ import { derived, writable } from 'svelte/store';
 import type { CreateMapBaseRequest, RasterType } from './api/dto';
 
 // Paper long and short side in metres
-const PAPER = { a4: [0.297, 0.21], a3: [0.42, 0.297] };
+const PAPER = { a5: [0.21, 0.148], a4: [0.297, 0.21], a3: [0.42, 0.297] };
 
 export const map_settings = writable({
-  velikost: 'a4' as 'a4' | 'a3' | 'custom',
+  velikost: 'a4' as 'a5' | 'a4' | 'a3' | 'custom',
   postavitev: 'l' as 'l' | 'p', // landscape or portrait, ignored for custom
   custom_w_cm: 29.7,
   custom_h_cm: 21,

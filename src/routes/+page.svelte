@@ -230,6 +230,18 @@
 										<input
 											hidden
 											type="radio"
+											id="velikost_a5"
+											bind:group={$map_settings.velikost}
+											value="a5"
+										/>
+										<label
+											for="velikost_a5"
+											class="p-2"
+											class:variant-filled-primary={$map_settings.velikost == 'a5'}>A5</label
+										>
+										<input
+											hidden
+											type="radio"
 											id="velikost_a4"
 											bind:group={$map_settings.velikost}
 											value="a4"
