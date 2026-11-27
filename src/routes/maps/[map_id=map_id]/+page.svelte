@@ -1,25 +1,77 @@
 <script lang="ts">
-	import type { CreatedMapConf } from '$lib/types';
 	import type { PageData } from './$types';
 	import { onMount } from 'svelte';
+	import proj4 from '$lib/proj';
 
 	export let data: PageData;
 	let pdf_viewer: HTMLObjectElement;
 
-	type MapPropertyValue = string | number | boolean;
-	type MapProperty = [keyof CreatedMapConf, string, (v: MapPropertyValue) => string];
+	const c = data.map_config;
+	const fmt_int = (v: number) => Math.round(v).toLocaleString('sl-SI');
+	const fmt_cm = (m: number) =>
+		(m * 100).toLocaleString('sl-SI', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+	const raster_names: Record<string, string> = {
+		dtk50: 'DTK50',
+		dtk25: 'DTK25',
+		dtk10: 'DTK10',
+		dtk5: 'DTK5',
+		otm: 'OpenTopoMap',
+		osm: 'OpenStreetMap',
+		'': 'Brez'
+	};
+	const epsg_names: Record<string, string> = {
+		'EPSG:3794': 'D96/TM (EPSG:3794)',
+		'EPSG:3912': 'D48/GK (EPSG:3912)',
+		'EPSG:8687': 'Slovenia 1996/ UTM zone 33N (EPSG:8687)',
+		'EPSG:32633': 'WGS 84/ UTM zone 33N (EPSG:32633)',
+		Brez: 'Brez'
+	};
+	const cps = c.control_points?.cps ?? [];
+	const cp_count = cps.length;
+	const kind_names: Record<string, string> = {
+		circle: 'Krog',
+		triangle: 'Trikotnik',
+		directed_triangle: 'Usmerjen trikotnik',
+		finish: 'Cilj',
+		dot: 'Pika',
+		point: 'Lomna točka',
+		skip: 'Skrita'
+	};
+	// Straight line leg from the previous point, only where a line is drawn (same rule as the print)
+	const legs = cps.map((cp, i) => {
+		const prev = cps[(i - 1 + cp_count) % cp_count];
+		if (cp_count < 2 || !prev.connect_next || prev.kind === 'skip' || cp.kind === 'skip')
+			return undefined;
+		const leg = Math.hypot(cp.e - prev.e, cp.n - prev.n);
+		return leg < 1 ? undefined : leg; // Same spot, e.g. start repeated as finish
+	});
+	const cp_wgs84 = cps.map((cp) => {
+		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [cp.e, cp.n]);
+		return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+	});
+	let copied_cp: number | undefined;
+	const copy_wgs84 = async (i: number) => {
+		await navigator.clipboard.writeText(cp_wgs84[i]);
+		copied_cp = i;
+		setTimeout(() => {
+			if (copied_cp === i) copied_cp = undefined;
+		}, 1500);
+	};
+	const course_length = legs.reduce((sum: number, leg) => sum + (leg ?? 0), 0);
+	// Older maps may miss some fields, rows without a value are not shown
 	const map_properties = [
-		['map_w', 'Zahodna meja', (v: MapPropertyValue) => `e=${v}m`],
-		['map_s', 'Južna meja', (v: MapPropertyValue) => `n=${v}m`],
-		['map_e', 'Vzhodna meja', (v: MapPropertyValue) => `e=${v}m`],
-		['map_n', 'Severna meja', (v: MapPropertyValue) => `n=${v}m`],
-		['target_scale', 'Merilo', (v: MapPropertyValue) => `1:${v}`],
-		['naslov1', 'Naslov (prva vrstica)', (v: MapPropertyValue) => v],
-		['naslov2', 'Naslov (druga vrstica)', (v: MapPropertyValue) => v],
-		['dodatno', 'Dodatno', (v: MapPropertyValue) => v],
-		['epsg', 'Koordinatni sistem', (v: MapPropertyValue) => v],
-		['edge_wgs84', 'WGS84 na robu', (v: MapPropertyValue) => (v ? 'Da' : 'Ne')]
-	] as MapProperty[];
+		['Merilo', `1 : ${fmt_int(c.target_scale)}`],
+		['Velikost', `${fmt_cm(c.map_size_w_m)} × ${fmt_cm(c.map_size_h_m)} cm`],
+		[
+			'Območje (D96/TM)',
+			`e ${fmt_int(c.map_w)} – ${fmt_int(c.map_e)} m, n ${fmt_int(c.map_s)} – ${fmt_int(c.map_n)} m`
+		],
+		['Rasterski sloj', c.raster_type !== undefined ? raster_names[c.raster_type] : ''],
+		['Koordinatni sistem', epsg_names[c.epsg] ?? c.epsg],
+		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
+		['Kontrolne točke', cp_count ? `${cp_count}` : ''],
+		['Dodatno', c.dodatno]
+	].filter(([, value]) => value);
 
 	const pdf_aspect_ratio = data.map_config.map_size_w_m / data.map_config.map_size_h_m;
 	const resize_pdf = () => {
@@ -33,7 +85,7 @@
 	const naslovi_parts = [] as String[];
 	if (data.map_config.naslov1) naslovi_parts.push(data.map_config.naslov1);
 	if (data.map_config.naslov2) naslovi_parts.push(data.map_config.naslov2);
-	const naslov = naslovi_parts.join(' - ');
+	const naslov = naslovi_parts.join(' - ') || 'Karta';
 	const target_filename = naslov.substring(0, 60).replace(/[^a-zA-Z0-9À-ž\- ]/g, '_');
 
 	onMount(() => {
@@ -68,56 +120,104 @@
 
 <main>
 	<div class="container mx-auto p-0 md:p-8">
-		<div class="card inline-block w-full p-0 md:p-8">
+		<div class="card inline-block w-full px-0 pb-4 md:p-8">
 			<div class="card-header">
-				<h1 class="h1"><iconify-icon icon="material-symbols:map"></iconify-icon> {naslov}</h1>
+				<h1 class="h1">{naslov}</h1>
 			</div>
 
-			<div class="flex flex-row gap-8 flex-wrap px-4 mt-4">
-				<div>
+			<div class="px-4 mt-4 space-y-4">
+				<div class="flex flex-wrap gap-2">
 					<a
 						class="btn variant-filled-primary"
-						href="{data.map_config.id}/map.pdf"
+						href="{c.id}/map.pdf"
 						download="{target_filename}.pdf"
-						>Prenesi<iconify-icon icon="material-symbols:download-2"></iconify-icon></a
+						>Prenesi karto <iconify-icon icon="mdi:download"></iconify-icon></a
 					>
-				</div>
-				{#if data.map_cp_report_exists}
-					<div>
+					{#if data.map_cp_report_exists}
 						<a
 							class="btn variant-filled-primary"
-							href="{data.map_config.id}/cp_report.pdf"
+							href="{c.id}/cp_report.pdf"
 							download="{target_filename}_KT.pdf"
-							>Prenesi kontrolne točke<iconify-icon icon="material-symbols:download-2"
-							></iconify-icon></a
+							>Prenesi kontrolne točke <iconify-icon icon="mdi:download"></iconify-icon></a
 						>
-					</div>
-				{/if}
-				<div>
-					<h3 class="h3">
-						Podatki <iconify-icon icon="mdi:information-slab-box-outline"></iconify-icon>
-					</h3>
-					<div class="flex flex-wrap gap-2">
-						{#each map_properties as [prop, label, format]}
-							{#if data.map_config[prop]}
-								<div>
-									<strong>{label}:</strong>
-									{format(data.map_config[prop])}
-								</div>
-							{/if}
+					{/if}
+					<a class="btn variant-soft" href="/"
+						>Ustvari novo karto <iconify-icon icon="mdi:map-plus"></iconify-icon></a
+					>
+				</div>
+
+				<section class="card variant-soft p-4 space-y-2">
+					<h3 class="h3">Podatki <iconify-icon icon="mdi:information-outline"></iconify-icon></h3>
+					<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 sm:gap-y-1">
+						{#each map_properties as [label, value]}
+							<dt class="font-bold">{label}</dt>
+							<dd class="mb-2 sm:mb-0">{value}</dd>
 						{/each}
-					</div>
+					</dl>
+				</section>
+
+				<section class="card variant-soft p-4 space-y-2">
+					<h3 class="h3">Predogled <iconify-icon icon="mdi:file-pdf-box"></iconify-icon></h3>
 					<object
 						bind:this={pdf_viewer}
 						width="100%"
 						height="600"
 						type="application/pdf"
 						title="{target_filename}.pdf"
-						data="{data.map_config.id}/map.pdf"
+						data="{c.id}/map.pdf"
 					>
-						<a href="{data.map_config.id}/map.pdf">Prenesi PDF</a>
+						<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
 					</object>
-				</div>
+				</section>
+
+				{#if cp_count}
+					<section class="card variant-soft p-4 space-y-2">
+						<h3 class="h3">Kontrolne točke <iconify-icon icon="mdi:map-marker"></iconify-icon></h3>
+						<div class="table-container">
+							<table class="table table-compact table-hover">
+								<thead>
+									<tr>
+										<th>Ime</th>
+										<th>Vrsta</th>
+										<th class="text-right">e (m)</th>
+										<th class="text-right">n (m)</th>
+										<th class="text-right">WGS84</th>
+										<th class="text-right">Razdalja (m)</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each cps as cp, i}
+										<tr>
+											<td>{cp.name}</td>
+											<td>{kind_names[cp.kind] ?? cp.kind}</td>
+											<td class="text-right">{fmt_int(cp.e)}</td>
+											<td class="text-right">{fmt_int(cp.n)}</td>
+											<td class="text-right">
+												<button
+													class="btn btn-sm variant-soft"
+													title="Kopiraj WGS84 koordinate"
+													on:click={() => copy_wgs84(i)}
+													>{cp_wgs84[i]}
+													<iconify-icon icon={copied_cp === i ? 'mdi:check' : 'mdi:content-copy'}
+													></iconify-icon></button
+												>
+											</td>
+											<td class="text-right">{legs[i] === undefined ? '' : fmt_int(legs[i])}</td>
+										</tr>
+									{/each}
+								</tbody>
+								{#if course_length}
+									<tfoot>
+										<tr>
+											<th colspan="5">Dolžina proge (zračna črta)</th>
+											<td class="text-right font-bold">{fmt_int(course_length)}</td>
+										</tr>
+									</tfoot>
+								{/if}
+							</table>
+						</div>
+					</section>
+				{/if}
 			</div>
 		</div>
 	</div>

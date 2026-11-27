@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { LatLngExpression, Map, Marker, Polygon } from 'leaflet';
 	import { booleanContains } from '@turf/boolean-contains';
-	import proj4 from 'proj4';
+	import proj4 from '$lib/proj';
 	import * as dtk50 from '$lib/dtk50_borders';
 	import LeafletMap from './LeafletMap.svelte';
 	import { createEventDispatcher } from 'svelte';
@@ -31,11 +31,6 @@
 	export let ask_before_moving: boolean = false;
 
 	const dispatch = createEventDispatcher();
-
-	proj4.defs(
-		'EPSG:3794',
-		'+proj=tmerc +lat_0=0 +lon_0=15 +k=0.9999 +x_0=500000 +y_0=-5000000 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs'
-	);
 
 	let draw_map_border: () => void;
 	let place_marker: (latlng: LatLngExpression) => void;

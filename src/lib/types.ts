@@ -1,7 +1,7 @@
 import type { MapOptions, Marker, Polyline } from 'leaflet';
 import type { ControlPointOptions } from './api/dto';
 
-// TODO: Update this type to match the actual response from the server
+// conf.json of a created map, older maps may miss the optional fields
 export type CreatedMapConf = {
   map_size_w_m: number;
   map_size_h_m: number;
@@ -15,7 +15,8 @@ export type CreatedMapConf = {
   dodatno: string;
   epsg: string;
   edge_wgs84: boolean;
-  raster_folder: string;
+  raster_type?: string;
+  control_points?: { cps: ControlPointOptions[] };
   slikal: string | null;
   slikad: string | null;
   map_id: string;
