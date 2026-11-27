@@ -611,7 +611,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
-        draw_control_points(map_img, map_to_world_tr, r.control_points, pt.sub(0.5, 0.7))
+        draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7))
         cp_title = f'{r.naslov1} {r.naslov2}'
         pt.msg('Izdelava poročila KT')
         create_control_point_report(r.control_points, r.raster_type, r.raster_source, cp_title, r.dmv125_folder, output_cp_report, pt.sub(0.7, 0.8))

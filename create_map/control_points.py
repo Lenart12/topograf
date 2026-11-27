@@ -6,6 +6,7 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 import pyproj
 import rasterio.plot
+import shapely
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec
@@ -23,7 +24,7 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
           
   return f'KT{i}'
 
-def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress):
+def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress):
     cp_size_real = control_point_settings.cp_size
     control_points = control_point_settings.cps
 
@@ -77,101 +78,15 @@ def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.Co
             return 0
         return cp_size_px
     
-    def calculate_label_position(i, cp: dto.ControlPointOptions, outer_label_distance = 0.3 * cp_size_px):
-        if cp_count <= 1:
-            return cp.x, cp.y + cp_size_px + outer_label_distance, 'mt'
-        
-        cp_curr = cp
-        
-        if cp_count == 2: # Only 2 control points, use straight line
-            cp_next = next_cp(i)
-            bisector_x = cp_curr.x - cp_next.x
-            bisector_y = cp_curr.y - cp_next.y
-
-            # Normalize the bisector
-            bisector_len = math.sqrt(bisector_x**2 + bisector_y**2)
-            if bisector_len == 0:
-                return cp.x, cp.y + cp_size_px + outer_label_distance, 'mt'
-        else: # More than 2 control points, calculate bisector
-            cp_prev = prev_cp(i)
-            cp_next = next_cp(i)
-            
-            # Calculate vectors from current CP to previous and next CPs
-            vec_to_prev = (cp_prev.x - cp_curr.x, cp_prev.y - cp_curr.y)
-            vec_to_next = (cp_next.x - cp_curr.x, cp_next.y - cp_curr.y)
-            
-            # Normalize vectors
-            prev_len = math.sqrt(vec_to_prev[0]**2 + vec_to_prev[1]**2)
-            next_len = math.sqrt(vec_to_next[0]**2 + vec_to_next[1]**2)
-            
-            if prev_len == 0 or next_len == 0:
-                return cp.x, cp.y + cp_size_px + outer_label_distance, 'mt'
-            
-            prev_norm = (vec_to_prev[0]/prev_len, vec_to_prev[1]/prev_len)
-            next_norm = (vec_to_next[0]/next_len, vec_to_next[1]/next_len)
-            
-            # Sum the normalized vectors and negate to get the outside bisector
-            bisector_x = -(prev_norm[0] + next_norm[0])
-            bisector_y = -(prev_norm[1] + next_norm[1])
-            
-            # Normalize the bisector
-            bisector_len = math.sqrt(bisector_x**2 + bisector_y**2)
-            if bisector_len == 0:
-                # If the bisector is zero length (straight line), use perpendicular
-                bisector_x = -next_norm[1]
-                bisector_y = next_norm[0]
-                bisector_len = 1.0
-            
-        bisector_x /= bisector_len
-        bisector_y /= bisector_len
-        
-        angle = math.degrees(math.atan2(-bisector_y, bisector_x))
-
-        # Calculate label position at a distance from the control point
-        label_distance = cp_radius(cp, math.atan2(bisector_y, bisector_x)) + outer_label_distance
-        label_x = cp.x + bisector_x * label_distance
-        label_y = cp.y + bisector_y * label_distance
-
-        # Determine anchor based on direction and kind of the control point
-        if cp.kind == dto.ControlPointKind.TRIANGLE:
-            # Determine anchor based on which side of the triangle the label is on
-            # Cornes of the triangle are top, diagonal left, diagonal right
-            if angle >= -150 and angle <= -30:
-                anchor = 'mt'
-            elif angle < -150 or angle > 90:
-                anchor = 'rb'
-            else:
-                anchor = 'lb'
-        else:
-            # Determine anchor based on 8 directional segments
-            if -22.5 <= angle <= 22.5:         # East
-                anchor = 'lm'
-            elif 22.5 < angle <= 67.5:         # North-East
-                anchor = 'lb'
-            elif 67.5 < angle <= 112.5:        # North
-                anchor = 'mb'
-            elif 112.5 < angle <= 157.5:       # North-West
-                anchor = 'rb'
-            elif angle > 157.5 or angle <= -157.5:  # West
-                anchor = 'rm'
-            elif -157.5 < angle <= -112.5:     # South-West
-                anchor = 'rt'
-            elif -112.5 < angle <= -67.5:      # South
-                anchor = 'mt'
-            elif -67.5 < angle <= -22.5:       # South-East
-                anchor = 'lt'
-            else:
-                # Fallback (should not happen)
-                anchor = 'mm'
-        
-        return int(label_x), int(label_y), anchor
-    
-    def draw_triangle_cp(x, y, col):
-        cp_draw.polygon([
+    def triangle_points(x, y):
+        return [
             (x, y - cp_size_px),
             (x + cp_size_px * math.cos(math.radians(30)), y + cp_size_px * math.sin(math.radians(30))),
             (x - cp_size_px * math.cos(math.radians(30)), y + cp_size_px * math.sin(math.radians(30))),
-        ], outline=col, width=cp_lines_width_px)
+        ]
+
+    def draw_triangle_cp(x, y, col):
+        cp_draw.polygon(triangle_points(x, y), outline=col, width=cp_lines_width_px)
 
     
     def draw_circle_cp(x, y, col):
@@ -180,10 +95,11 @@ def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.Co
              x + cp_size_px, y + cp_size_px),
              outline=col, width=cp_lines_width_px)
         
-    def draw_line(from_cp: dto.ControlPointOptions, to_cp: dto.ControlPointOptions):
-        if to_cp.kind == dto.ControlPointKind.SKIP:
-            return
+    def is_connected(i):
+        cp, nxt = control_points[i], next_cp(i)
+        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP
 
+    def line_segment(from_cp: dto.ControlPointOptions, to_cp: dto.ControlPointOptions):
         theta = math.atan2(to_cp.y - from_cp.y, to_cp.x - from_cp.x)
         theta_rev = theta - math.pi
 
@@ -193,14 +109,83 @@ def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.Co
         
         if from_radius + to_radius > cp_distance:
             # If the distance is too small, do not draw the line
-            return
+            return None
 
         from_x = from_cp.x + from_radius * math.cos(theta)
         from_y = from_cp.y + from_radius * math.sin(theta)
         to_x = to_cp.x - to_radius * math.cos(theta)
         to_y = to_cp.y - to_radius * math.sin(theta)
+        return from_x, from_y, to_x, to_y
 
-        cp_draw.line((from_x, from_y, to_x, to_y), fill=from_cp.color_line, width=cp_lines_width_px)
+    def cp_shape(cp):
+        if cp.kind == dto.ControlPointKind.TRIANGLE:
+            return shapely.Polygon(triangle_points(cp.x, cp.y)).buffer(cp_lines_width_px / 2)
+        return shapely.Point(cp.x, cp.y).buffer(max(cp_radius(cp, 0), cp_dot_size_px))
+
+    visible = [i for i, cp in enumerate(control_points) if cp.kind != dto.ControlPointKind.SKIP]
+    segments = {i: line_segment(control_points[i], next_cp(i)) for i in visible if is_connected(i)}
+    segments = {i: seg for i, seg in segments.items() if seg is not None}
+    segment_shapes = [shapely.LineString([seg[:2], seg[2:]]).buffer(cp_lines_width_px / 2) for seg in segments.values()]
+    symbol_shapes = [cp_shape(control_points[i]) for i in visible]
+    frame = shapely.box(*[c * map_supersample for c in (*map_to_world_tr.colrow(frame_bounds[0], frame_bounds[3]), *map_to_world_tr.colrow(frame_bounds[2], frame_bounds[1]))])
+
+    def preferred_direction(i):
+        """Away from the lines connected to the control point, down when there are none."""
+        cp = control_points[i]
+        neighbours = [next_cp(i)] if is_connected(i) else []
+        if is_connected((i - 1) % cp_count):
+            neighbours.append(prev_cp(i))
+        vx = vy = 0
+        for n in neighbours:
+            length = math.hypot(n.x - cp.x, n.y - cp.y)
+            if length > 0:
+                vx -= (n.x - cp.x) / length
+                vy -= (n.y - cp.y) / length
+        if math.hypot(vx, vy) < 1e-6:
+            if len(neighbours) == 2:  # Straight line through the control point, go perpendicular
+                n = neighbours[0]
+                return math.atan2(n.x - cp.x, -(n.y - cp.y))
+            return math.pi / 2
+        return math.atan2(vy, vx)
+
+    label_gap = 0.3 * cp_size_px
+    label_pad = 0.1 * cp_font.size
+    label_steps = 24
+
+    def label_candidates(i):
+        """Yields (penalty, text anchor point, label box) around the control point, starting in the preferred direction."""
+        cp = control_points[i]
+        l, t, r, b = cp_font.getbbox(cp.name, anchor='mm')
+        w, h = r - l, b - t
+        preferred = preferred_direction(i)
+        for ring, extra in enumerate((0, 0.6 * cp_size_px, 1.5 * cp_size_px)):
+            for k in range(label_steps):
+                theta = preferred + 2 * math.pi * k / label_steps
+                dx, dy = math.cos(theta), math.sin(theta)
+                d = cp_radius(cp, theta) + label_gap + extra
+                # Slide the box along its edge so its nearest side/corner touches the point at distance d
+                sq = max(abs(dx), abs(dy))
+                cx = cp.x + dx * d + dx / sq * w / 2
+                cy = cp.y + dy * d + dy / sq * h / 2
+                box = shapely.box(cx - w / 2 - label_pad, cy - h / 2 - label_pad, cx + w / 2 + label_pad, cy + h / 2 + label_pad)
+                penalty = min(k, label_steps - k) / (label_steps / 2) + ring
+                yield penalty, (cx - (l + r) / 2, cy - (t + b) / 2), box
+
+    def place_label(i, other_labels):
+        # Collisions dominate, direction and distance only break ties between free spots
+        def cost(candidate):
+            penalty, _, box = candidate
+            return (100 * shapely.intersects(box, other_labels).sum()
+                    + 50 * shapely.intersects(box, symbol_shapes).sum()
+                    + 20 * shapely.intersects(box, segment_shapes).sum()
+                    + (0 if frame.contains(box) else 1000)
+                    + penalty)
+        return min(label_candidates(i), key=cost)
+
+    labels = {}
+    for _ in range(3):
+        for i in visible:
+            labels[i] = place_label(i, [box for j, (_, _, box) in labels.items() if j != i])
 
     def draw_name(x, y, anchor, name, color):
         if control_point_settings.cp_name_shadow:
@@ -218,10 +203,8 @@ def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.Co
         # Draw the text
         cp_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font)
 
-    for i, cp in pt.over_range(0, 0.5, enumerate(control_points)):
-        if cp.kind == dto.ControlPointKind.SKIP:
-            continue
-
+    for i in pt.over_range(0, 0.5, visible):
+        cp = control_points[i]
         x, y = cp.x, cp.y
 
         # middle dot
@@ -229,21 +212,23 @@ def draw_control_points(map_img, map_to_world_tr, control_point_settings: dto.Co
           cp_draw.ellipse(
               (x - cp_dot_size_px, y - cp_dot_size_px, x + cp_dot_size_px, y + cp_dot_size_px),
               fill=cp.color)
-        
-        if cp.connect_next and cp_count > 1:
-            draw_line(cp, next_cp(i))
+
+        if i in segments:
+            cp_draw.line(segments[i], fill=cp.color_line, width=cp_lines_width_px)
 
         if cp.kind == dto.ControlPointKind.TRIANGLE:
             draw_triangle_cp(x, y, cp.color)
         elif cp.kind == dto.ControlPointKind.CIRCLE:
             draw_circle_cp(x, y, cp.color)
-        elif cp.kind == dto.ControlPointKind.DOT:
+        elif cp.kind in (dto.ControlPointKind.DOT, dto.ControlPointKind.POINT):
             pass
         else:
             logger.warning(f'Unknown control point kind: {cp.kind}')
 
-        label_x, label_y, anchor = calculate_label_position(i, cp)
-        draw_name(label_x, label_y, anchor, cp.name, cp.color)
+    # Names on top of all lines and symbols
+    for i in visible:
+        _, (label_x, label_y), _ = labels[i]
+        draw_name(label_x, label_y, 'mm', control_points[i].name, control_points[i].color)
 
     # Downsample the control points image
     cp_img = cp_img.resize(map_img.size)
