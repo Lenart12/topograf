@@ -55,9 +55,9 @@
 
 	$: raster_managed_epsg = raster_type === 'dtk25';
 
-	let control_points_size: number = 3;
+	let control_points_size: number = 2.5; // ISOM 5 mm control circle
 	let cp_name_shadow: boolean = true;
-	let cp_line_start_offset: number = 0;
+	let cp_line_start_offset: number = 0.5; // ISOM asks for a gap between line and circle
 	let cp_font: ControlPointFont = 'sans';
 	let cp_default_kind: string = 'auto';
 	let cp_default_color: string = '#a626ff';
@@ -958,7 +958,7 @@
 														class="w-auto input variant-soft"
 														id="control_points_size"
 														type="number"
-														step="1"
+														step="0.5"
 														bind:value={control_points_size}
 													/>
 												</div>
@@ -997,7 +997,7 @@
 														class="w-auto input variant-soft"
 														id="cp_line_start_offset"
 														type="number"
-														step="1"
+														step="0.5"
 														bind:value={cp_line_start_offset}
 													/>
 												</div>
@@ -1032,7 +1032,7 @@
 																cp.options.kind =
 																	cp_default_kind == 'auto'
 																		? i == 0
-																			? 'triangle'
+																			? 'directed_triangle'
 																			: i == control_points.length - 1 && !cp.options.connect_next
 																				? 'finish'
 																				: 'circle'

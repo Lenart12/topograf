@@ -7,7 +7,7 @@ from matplotlib.ticker import MaxNLocator
 import pyproj
 import rasterio.plot
 import shapely
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec
 from dmv import get_world_height
@@ -37,6 +37,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     map_supersample = 2
     cp_img = Image.new('RGBA', [int(p * map_supersample) for p in map_img.size], (0, 0, 0, 0))
     cp_draw = ImageDraw.Draw(cp_img)
+    name_img = Image.new('RGBA', cp_img.size, (0, 0, 0, 0))
+    name_draw = ImageDraw.Draw(name_img)
 
     font_px = 70 * map_supersample # 4 mm digit height in Arial at 318 DPI (IOF)
     if control_point_settings.cp_font == dto.ControlPointFont.SERIF:
@@ -48,14 +50,17 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     m_to_px = lambda m: m * TARGET_DPI / 0.0254 * map_supersample
 
-    cp_lines_width_px = int(m_to_px(0.0004)) # Line width in m
-    cp_size_px = cp_lines_width_px + m_to_px(cp_size_real) # Total size of the control point
+    # ISOM 2017-2 course symbols, sizes to the centre of the line: 0.35 mm lines, 5 mm control circle,
+    # 6 mm start triangle side and 4 / 6 mm finish circles, scaled with the chosen control circle radius
+    cp_lines_width_px = round(m_to_px(0.00035))
+    cp_r_px = m_to_px(cp_size_real) # Control circle radius to the centre of the line
+    cp_size_px = cp_r_px + cp_lines_width_px / 2 # Outer edge of the control circle
+    TRIANGLE_R = 6.0 / math.sqrt(3) / 2.5 # Start triangle circumradius relative to the control circle radius
+    FINISH_INNER, FINISH_OUTER = 4.0 / 5.0, 6.0 / 5.0
     cp_dot_size_px = m_to_px(0.0003) # 0.3mm size 
     cp_line_start_offset = m_to_px(control_point_settings.cp_line_start_offset)
 
     cp_count = len(control_points)
-    # IOF finish: 5 mm and 7 mm circles around a 6 mm control circle
-    FINISH_INNER, FINISH_OUTER = 5 / 6, 7 / 6
     
     # Recalculate the names and positions of the control points
     for i, cp in enumerate(control_points):
@@ -87,24 +92,30 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     def cp_radius(cp, theta):
         if cp.kind in triangle_kinds:
             theta -= triangle_heading(cp) + math.pi / 2 # Formula is for a triangle pointing up
-            return (cp_size_px - cp_lines_width_px / 2) / (2 * math.cos(math.acos(math.sin(3*(theta + math.pi)))/3)) # Circumradius of a triangle
+            return triangle_outer_r() / (2 * math.cos(math.acos(math.sin(3*(theta + math.pi)))/3)) # Distance to the outer edge of the triangle
         elif cp.kind == dto.ControlPointKind.DOT:
             return cp_dot_size_px * 2 # Add some margin to the dot
         elif cp.kind == dto.ControlPointKind.POINT:
             return 0
         elif cp.kind == dto.ControlPointKind.FINISH:
-            return cp_size_px * FINISH_OUTER
+            return cp_r_px * FINISH_OUTER + cp_lines_width_px / 2
         return cp_size_px
     
+    def triangle_outer_r():
+        # PIL draws the outline inside the polygon, moving each edge out by half the line width moves the corners by a full one
+        return cp_r_px * TRIANGLE_R + cp_lines_width_px
+
     def triangle_points(cp):
         heading = triangle_heading(cp)
-        return [(cp.x + cp_size_px * math.cos(heading + k * 2 * math.pi / 3), cp.y + cp_size_px * math.sin(heading + k * 2 * math.pi / 3)) for k in range(3)]
+        r = triangle_outer_r()
+        return [(cp.x + r * math.cos(heading + k * 2 * math.pi / 3), cp.y + r * math.sin(heading + k * 2 * math.pi / 3)) for k in range(3)]
 
     def draw_triangle_cp(cp):
         cp_draw.polygon(triangle_points(cp), outline=cp.color, width=cp_lines_width_px)
 
     
-    def draw_circle_cp(x, y, col, r=cp_size_px):
+    def draw_circle_cp(x, y, col, r=cp_r_px):
+        r += cp_lines_width_px / 2 # PIL draws the outline inside the box
         cp_draw.ellipse(
             (x - r, y - r,
              x + r, y + r),
@@ -205,7 +216,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     def draw_name(x, y, anchor, name, color):
         # Optional thin white outline keeps the name readable on dark map detail
         outline_px = int(m_to_px(0.00025)) if control_point_settings.cp_name_shadow else 0
-        cp_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font, stroke_width=outline_px, stroke_fill='white')
+        name_draw.text((x, y), name, fill=color, align='center', anchor=anchor, font=cp_font, stroke_width=outline_px, stroke_fill='white')
 
     for i in pt.over_range(0, 0.5, visible):
         cp = control_points[i]
@@ -225,8 +236,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         elif cp.kind == dto.ControlPointKind.CIRCLE:
             draw_circle_cp(x, y, cp.color)
         elif cp.kind == dto.ControlPointKind.FINISH:
-            draw_circle_cp(x, y, cp.color, cp_size_px * FINISH_INNER)
-            draw_circle_cp(x, y, cp.color, cp_size_px * FINISH_OUTER)
+            draw_circle_cp(x, y, cp.color, cp_r_px * FINISH_INNER)
+            draw_circle_cp(x, y, cp.color, cp_r_px * FINISH_OUTER)
         elif cp.kind in (dto.ControlPointKind.DOT, dto.ControlPointKind.POINT):
             pass
         else:
@@ -237,12 +248,20 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         _, (label_x, label_y), _ = labels[i]
         draw_name(label_x, label_y, 'mm', control_points[i].name, control_points[i].color)
 
-    # Downsample the control points image
-    cp_img = cp_img.resize(map_img.size)
     pt.step(0.75)
 
-    # Draw the control points on the map
-    map_img.paste(cp_img, (0, 0), cp_img)
+    def overprint(layer):
+        """Multiply the layer onto the map, so black, brown and blue detail shows through the purple (ISOM)."""
+        layer = Image.alpha_composite(Image.new('RGBA', layer.size, 'white'), layer).convert('RGB')
+        map_img.paste(ImageChops.multiply(map_img, layer.resize(map_img.size, Image.Resampling.LANCZOS)))
+
+    overprint(cp_img)
+    if control_point_settings.cp_name_shadow:
+        # The white outline only works when the names cover the map
+        name_img = name_img.resize(map_img.size, Image.Resampling.LANCZOS)
+        map_img.paste(name_img, (0, 0), name_img)
+    else:
+        overprint(name_img)
 
     pt.step(1)
 

@@ -105,7 +105,7 @@
 				kind:
 					cp_default_kind === 'auto'
 						? control_points.length === 0
-							? 'triangle'
+							? 'directed_triangle'
 							: 'circle'
 						: cp_default_kind,
 				color: cp_default_color,
@@ -500,22 +500,22 @@
 		<div bind:this={cp_container}>
 			{#each control_points as cp, i (cp.id)}
 				<div class="kt-marker" bind:this={cp.marker_html}>
-					<svg width="3em" viewBox="-12 -12 24 24" xmlns="http://www.w3.org/2000/svg">
+					<svg width="3.5em" viewBox="-14 -14 28 28" xmlns="http://www.w3.org/2000/svg">
 						{#if cp.options.kind === 'circle'}
 							<circle r="9" fill="none" stroke={cp.options.color} stroke-width="2" />
 							<circle r="1.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'triangle' || cp.options.kind === 'directed_triangle'}
 							<polygon
 								transform="rotate({triangle_rotation(control_points, i)})"
-								points="0,-10 8.66,5 -8.66,5"
+								points="0,-12.5 10.8,6.25 -10.8,6.25"
 								fill="none"
 								stroke={cp.options.color}
 								stroke-width="2"
 							/>
 							<circle r="1.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'finish'}
-							<circle r="7.5" fill="none" stroke={cp.options.color} stroke-width="2" />
-							<circle r="10.5" fill="none" stroke={cp.options.color} stroke-width="2" />
+							<circle r="7.2" fill="none" stroke={cp.options.color} stroke-width="2" />
+							<circle r="10.8" fill="none" stroke={cp.options.color} stroke-width="2" />
 							<circle r="1.5" fill={cp.options.color} />
 						{:else if cp.options.kind === 'dot'}
 							<circle r="2.5" fill={cp.options.color} />
