@@ -2,6 +2,7 @@ import itertools
 import json
 import math
 import os
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 import contextily
 import numpy as np
@@ -13,6 +14,7 @@ import rasterio.plot
 import rasterio.transform
 import requests
 import shapely
+import urllib3
 import xyzservices
 from PIL import Image
 import dto
@@ -136,6 +138,90 @@ def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds
     except Exception as e:
         raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika') from e
 
+# GURS WMTS layers, all on the EPSG:3794_BDOF5 tile matrix set (from the service's GetCapabilities)
+GURS_LAYERS = {
+    dto.RasterType.PAS: 'SI.GURS.ZPDZ:LIDAR',  # Lidar hillshade (Podobe analitičnega senčenja)
+    dto.RasterType.POF: 'SI.GURS.ZPDZ:DOF025',  # Orthophoto
+}
+GURS_MATRIX_SET = 'EPSG:3794_BDOF5'
+GURS_TOP_LEFT = (370000.0, 196500.0)
+GURS_LEVEL_RES = {11: 2.8, 12: 1.4, 13: 0.7, 14: 0.28, 15: 0.14, 16: 0.07}  # m per pixel
+GURS_TILE_PX = 256
+GURS_MAX_TILES = 3000
+# The server answers 407 to the default python-requests User-Agent
+GURS_USER_AGENT = 'Topograf/1.0 (+https://topograf.scuke.si)'
+
+def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], pt: ProgressTracker = NoProgress):
+    """
+    Gets the raster map from the GURS WMTS, which is already in EPSG:3794.
+
+    Parameters
+    ----------
+    url : str
+        The WMTS endpoint.
+    bounds : tuple (west, south, east, north)
+        The bounds of the area. EPSG:3794
+    """
+    pt.step(0)
+    layer = GURS_LAYERS[raster_type]
+    west, south, east, north = bounds
+    x0, y0 = GURS_TOP_LEFT
+
+    # Coarsest level that still gives ~3600 px across the area (an A4 map at 317.5 DPI is ~3700 px wide)
+    wanted_res = (east - west) / 3600
+    fine_enough = [l for l, res in GURS_LEVEL_RES.items() if res <= wanted_res]
+    level = min(fine_enough) if fine_enough else max(GURS_LEVEL_RES)
+    res = GURS_LEVEL_RES[level]
+    tile_m = res * GURS_TILE_PX
+
+    col0, col1 = int((west - x0) // tile_m), int((east - x0) // tile_m)
+    row0, row1 = int((y0 - north) // tile_m), int((y0 - south) // tile_m)
+    tiles = [(row, col) for row in range(row0, row1 + 1) for col in range(col0, col1 + 1)]
+    if len(tiles) > GURS_MAX_TILES:
+        raise ProgressError('Izbrano območje je preveliko')
+    logger.info(f'Getting {len(tiles)} GURS tiles. - ({layer}, level {level}, {res} m/px)')
+
+    cache_dir = get_cache_dir(os.path.join('tiles', layer.replace(':', '_'), str(level)))
+    session = requests.Session()
+    session.headers['User-Agent'] = GURS_USER_AGENT
+    # The server sometimes drops connections; retry those and 5xx answers
+    retry = urllib3.util.Retry(total=4, backoff_factor=0.5, status_forcelist=[500, 502, 503, 504])
+    session.mount('https://', requests.adapters.HTTPAdapter(max_retries=retry, pool_maxsize=8))
+
+    def fetch(tile):
+        row, col = tile
+        fn = os.path.join(cache_dir, f'{row}_{col}.jpg')
+        if not (os.path.exists(fn) and USE_CACHE):
+            response = session.get(url, timeout=60, params={
+                'SERVICE': 'WMTS', 'REQUEST': 'GetTile', 'VERSION': '1.0.0',
+                'LAYER': layer, 'STYLE': '', 'FORMAT': 'image/jpeg',
+                'TILEMATRIXSET': GURS_MATRIX_SET, 'TILEMATRIX': f'{GURS_MATRIX_SET}:{level}',
+                'TILEROW': row, 'TILECOL': col,
+            })
+            response.raise_for_status()
+            if not response.headers.get('Content-Type', '').startswith('image/'):
+                raise ProgressError('Strežnik GURS ni vrnil slike')
+            with open(fn + '.part', 'wb') as f:
+                f.write(response.content)
+            os.replace(fn + '.part', fn)
+        return Image.open(fn).convert('RGB')
+
+    mosaic = Image.new('RGB', ((col1 - col0 + 1) * GURS_TILE_PX, (row1 - row0 + 1) * GURS_TILE_PX), 'white')
+    try:
+        with ThreadPoolExecutor(8) as ex:
+            for i, ((row, col), img) in enumerate(zip(tiles, ex.map(fetch, tiles))):
+                mosaic.paste(img, ((col - col0) * GURS_TILE_PX, (row - row0) * GURS_TILE_PX))
+                pt.step(0.9 * (i + 1) / len(tiles))
+    except requests.RequestException as e:
+        raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika GURS: {e}') from e
+
+    # Crop to the bounds; rounding is at most half a source pixel
+    left = (west - (x0 + col0 * tile_m)) / res
+    top = ((y0 - row0 * tile_m) - north) / res
+    mosaic = mosaic.crop((round(left), round(top), round(left + (east - west) / res), round(top + (north - south) / res)))
+    pt.step(1)
+    return rasterio.plot.reshape_as_raster(np.asarray(mosaic))
+
 def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust: int, bounds: tuple[float], pt: ProgressTracker = NoProgress):
     """
     Merges all the raster files in the folder that intersect with the given bounds.
@@ -149,7 +235,10 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
     """
 
     pt.step(0)
-    bounds_hash = get_cache_index({'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust})
+    cache_key = {'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust}
+    if raster_type in GURS_LAYERS:
+        cache_key['raster_type'] = raster_type.value # Both GURS layers share one URL
+    bounds_hash = get_cache_index(cache_key)
     raster_cache_fn = os.path.join(get_cache_dir('raster'), f'{bounds_hash}.npy')
 
     if os.path.exists(raster_cache_fn) and USE_CACHE:
@@ -157,6 +246,13 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         mosaic = np.load(raster_cache_fn)
         logger.info(f'Using cached raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         pt.step(1)
+        return mosaic
+
+    if raster_type in GURS_LAYERS:
+        mosaic = get_raster_map_gurs(raster_folder, raster_type, bounds, pt.sub(0.1, 0.9))
+        np.save(raster_cache_fn, mosaic)
+        pt.step(1)
+        logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         return mosaic
 
     if raster_folder.startswith('https://'):

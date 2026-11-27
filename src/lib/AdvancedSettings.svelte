@@ -73,6 +73,33 @@
 				<input
 					hidden
 					type="radio"
+					id="raster_pas"
+					bind:group={$map_settings.raster_type}
+					value="pas"
+				/>
+				<label
+					for="raster_pas"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'pas'}
+					>Lidar senčenje (PAS)</label
+				>
+
+				<input
+					hidden
+					type="radio"
+					id="raster_pof"
+					bind:group={$map_settings.raster_type}
+					value="pof"
+				/>
+				<label
+					for="raster_pof"
+					class="p-2"
+					class:variant-filled-primary={$map_settings.raster_type == 'pof'}>Ortofoto (POF)</label
+				>
+
+				<input
+					hidden
+					type="radio"
 					id="raster_otm"
 					bind:group={$map_settings.raster_type}
 					value="otm"

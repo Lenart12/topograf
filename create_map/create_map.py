@@ -463,6 +463,8 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         'dtk5': '5m',
         'otm': '10m',
         'osm': 'Brez',
+        'pas': 'Brez',
+        'pof': 'Brez',
         '': 'Brez'
     }[raster_source]
 
@@ -485,6 +487,8 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         'dtk5': 'Državna topografska karta 1:5.000',
         'otm': 'OpenTopoMap',
         'osm': 'OpenStreetMap',
+        'pas': 'Lidar senčenje (PAS)',
+        'pof': 'Ortofoto (POF)',
         '': 'Topograf'
     }[raster_source]
     vir_attr = {
@@ -494,6 +498,8 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         'dtk5': 'Geodetska uprava RS, 1994',
         'otm': 'OpenTopoMap (CC-BY-SA)',
         'osm': 'OpenStreetMap (CC-BY-SA)',
+        'pas': 'Geodetska uprava RS (CC BY 4.0)',
+        'pof': 'Geodetska uprava RS (CC BY 4.0)',
         '': 'Rod Jezerska ščuka'
     }[raster_source]
 

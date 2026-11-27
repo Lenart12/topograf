@@ -45,6 +45,8 @@ class MapBaseRequest {
         case 'dtk25': return DTK25_FOLDER;
         case 'dtk10': return DTK10_FOLDER;
         case 'dtk5': return DTK5_FOLDER;
+        case 'pas':
+        case 'pof': return 'https://ipi.eprostor.gov.si/gwc-si-gurs-dts/service/wmts';
         case 'osm': return 'https://a.tile.openstreetmap.org/{z}/{x}/{y}.png';
         case 'otm': return 'https://tile.opentopomap.org/{z}/{x}/{y}.png';
         case '': return '';

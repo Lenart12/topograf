@@ -15,6 +15,8 @@
 		dtk25: 'DTK25',
 		dtk10: 'DTK10',
 		dtk5: 'DTK5',
+		pas: 'Lidar senčenje (PAS)',
+		pof: 'Ortofoto (POF)',
 		otm: 'OpenTopoMap',
 		osm: 'OpenStreetMap',
 		'': 'Brez'

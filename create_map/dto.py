@@ -10,6 +10,8 @@ class RasterType(str, Enum):
     DTK5 = "dtk5"
     OSM = "osm"
     OTM = "otm"
+    PAS = "pas"  # GURS lidar hillshade
+    POF = "pof"  # GURS orthophoto
     EMPTY = ""
 
 
