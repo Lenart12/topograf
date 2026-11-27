@@ -21,7 +21,7 @@
 			</label>
 			<div class="btn-group variant-soft flex-wrap items-stretch">
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_dtk50"
 					bind:group={$map_settings.raster_type}
@@ -35,7 +35,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_dtk25"
 					bind:group={$map_settings.raster_type}
@@ -48,7 +48,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_dtk10"
 					bind:group={$map_settings.raster_type}
@@ -61,7 +61,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_dtk5"
 					bind:group={$map_settings.raster_type}
@@ -74,7 +74,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_pas"
 					bind:group={$map_settings.raster_type}
@@ -88,7 +88,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_pof"
 					bind:group={$map_settings.raster_type}
@@ -101,7 +101,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_otm"
 					bind:group={$map_settings.raster_type}
@@ -114,7 +114,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_osm"
 					bind:group={$map_settings.raster_type}
@@ -127,7 +127,7 @@
 				>
 
 				<input
-					hidden
+					class="sr-only"
 					type="radio"
 					id="raster_brez"
 					bind:group={$map_settings.raster_type}
@@ -154,7 +154,7 @@
 				</div>
 				<div class="btn-group variant-soft flex-wrap items-stretch">
 					<input
-						hidden
+						class="sr-only"
 						type="radio"
 						id="zoom_adjust_0"
 						bind:group={$map_settings.zoom_adjust}
@@ -166,7 +166,7 @@
 						class:variant-filled-primary={$map_settings.zoom_adjust == 0}>Navadno</label
 					>
 					<input
-						hidden
+						class="sr-only"
 						type="radio"
 						id="zoom_adjust_1"
 						bind:group={$map_settings.zoom_adjust}
@@ -178,7 +178,7 @@
 						class:variant-filled-primary={$map_settings.zoom_adjust == 1}>Bolj natančno</label
 					>
 					<input
-						hidden
+						class="sr-only"
 						type="radio"
 						id="zoom_adjust--1"
 						bind:group={$map_settings.zoom_adjust}
@@ -196,8 +196,8 @@
 				<div class="card p-4">
 					<p>
 						<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-						Ta sloj ne pokriva celotno območje Slovenije. Mogoče izdelava karte na tem območju ne bo
-						mogoča!
+						Ta sloj ne pokriva celotnega območja Slovenije, zato na nekaterih območjih izdelava karte
+						ne bo mogoča.
 					</p>
 				</div>
 			{/if}
@@ -208,7 +208,7 @@
 					<label for="epsg">Koordinatni sistem karte</label>
 					<div class="btn-group variant-soft flex-wrap items-stretch">
 						<input
-							hidden
+							class="sr-only"
 							type="radio"
 							id="epsg_d96_tm"
 							bind:group={$map_settings.epsg}
@@ -221,7 +221,7 @@
 							>D96/TM (EPSG:3794)</label
 						>
 						<input
-							hidden
+							class="sr-only"
 							type="radio"
 							id="epsg_d48_gk"
 							bind:group={$map_settings.epsg}
@@ -234,7 +234,7 @@
 							>D48/GK (EPSG:3912)</label
 						>
 						<input
-							hidden
+							class="sr-only"
 							type="radio"
 							id="epsg_slovenia_1996"
 							bind:group={$map_settings.epsg}
@@ -244,10 +244,10 @@
 							for="epsg_slovenia_1996"
 							class="p-2"
 							class:variant-filled-primary={$map_settings.epsg == 'EPSG:8687'}
-							>Slovenia 1996/ UTM zone 33N (EPSG:8687)</label
+							>Slovenia 1996 / UTM zone 33N (EPSG:8687)</label
 						>
 						<input
-							hidden
+							class="sr-only"
 							type="radio"
 							id="epsg_wgs_84"
 							bind:group={$map_settings.epsg}
@@ -257,10 +257,10 @@
 							for="epsg_wgs_84"
 							class="p-2"
 							class:variant-filled-primary={$map_settings.epsg == 'EPSG:32633'}
-							>WGS 84/ UTM zone 33N (EPSG:32633)</label
+							>WGS 84 / UTM zone 33N (EPSG:32633)</label
 						>
 						<input
-							hidden
+							class="sr-only"
 							type="radio"
 							id="epsg_brez"
 							bind:group={$map_settings.epsg}

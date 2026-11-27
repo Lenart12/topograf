@@ -239,8 +239,21 @@
 			console.log('update_raster end', src);
 		})();
 
-		await preview_promise;
+		const failed_settings = JSON.stringify($base_request);
+		try {
+			await preview_promise;
+		} catch {
+			// The error stays on screen (await block) until the settings change
+			if (seq === preview_seq) failed_for = failed_settings;
+			return;
+		}
 		if (seq === preview_seq) preview_promise = undefined; // Keep showing a newer request's progress
+	}
+
+	let failed_for = '';
+	$: if (failed_for && JSON.stringify($base_request) !== failed_for) {
+		failed_for = '';
+		preview_promise = undefined;
 	}
 
 	$: raster_type !== undefined &&
@@ -336,7 +349,7 @@
 					class="btn variant-filled-primary inline-block"
 					on:click={() => update_raster('btn')}
 				>
-					Poizkusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
+					Poskusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
 				>
 			</div>
 		{/await}
@@ -367,7 +380,7 @@
 <main>
 	<LeafletMap class="variant-soft" bind:map bind:L bind:map_options on:ready={on_map_ready} />
 	<div hidden>
-		<div class="h1 center-transform" bind:this={initial_text}>Klikni na gumb ustvari predogled</div>
+		<div class="h1 center-transform" bind:this={initial_text}>Klikni gumb Ustvari predogled</div>
 	</div>
 </main>
 

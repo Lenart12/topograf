@@ -24,8 +24,8 @@
 	const epsg_names: Record<string, string> = {
 		'EPSG:3794': 'D96/TM (EPSG:3794)',
 		'EPSG:3912': 'D48/GK (EPSG:3912)',
-		'EPSG:8687': 'Slovenia 1996/ UTM zone 33N (EPSG:8687)',
-		'EPSG:32633': 'WGS 84/ UTM zone 33N (EPSG:32633)',
+		'EPSG:8687': 'Slovenia 1996 / UTM zone 33N (EPSG:8687)',
+		'EPSG:32633': 'WGS 84 / UTM zone 33N (EPSG:32633)',
 		Brez: 'Brez'
 	};
 	const cps = c.control_points?.cps ?? [];

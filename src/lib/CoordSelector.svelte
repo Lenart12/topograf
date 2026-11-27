@@ -53,7 +53,9 @@
 	const confirm_move = () => {
 		if (
 			ask_before_moving &&
-			!confirm('Ali res želite premakniti izrez?\nTo dejanje bo razveljavilo vse kontrolne tocke!')
+			!confirm(
+				'Ali res želiš premakniti območje karte?\nPredogled bo treba ustvariti znova. Kontrolne točke ostanejo na svojih koordinatah, zato so lahko izven novega območja.'
+			)
 		) {
 			return false;
 		}

@@ -7,6 +7,15 @@
 
 
 
+/* Option buttons: the radio stays focusable for keyboard and screen readers, the label after it is the button */
+input[type='radio'].sr-only + label {
+	cursor: pointer;
+}
+input[type='radio'].sr-only:focus-visible + label {
+	outline: 2px solid rgb(var(--color-primary-500));
+	outline-offset: -2px;
+}
+
 html,
 body {
 	@apply h-full overflow-hidden;

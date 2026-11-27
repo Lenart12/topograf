@@ -9,9 +9,18 @@
 
 	let progress_id: string;
 	let download: { url: string; name: string } | undefined;
-	let get_reambulation_layers_promise: Promise<string>;
+	let get_reambulation_layers_promise: Promise<string> | undefined;
+	// A finished download belongs to the area and settings it was made for
+	let made_for = '';
+	$: if (made_for && JSON.stringify($base_request) !== made_for) {
+		made_for = '';
+		download = undefined;
+		get_reambulation_layers_promise = undefined;
+	}
+
 	function get_reambulation_layers() {
 		const req = $base_request;
+		made_for = JSON.stringify(req);
 		const fd = FormatMapReambulationRequest(req);
 
 		get_reambulation_layers_promise = (async () => {
@@ -101,7 +110,7 @@
 								<button
 									class="btn variant-filled-primary inline-block"
 									on:click={get_reambulation_layers}
-									>Poizkusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
+									>Poskusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
 								>
 							</div>
 						{/await}

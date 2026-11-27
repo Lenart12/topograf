@@ -79,6 +79,25 @@
 		})();
 	}
 
+	// Applied on change, not per keystroke, so half-typed values don't move the area
+	let scale_error = '';
+	function set_scale(e: Event) {
+		const v = (e.target as HTMLInputElement).valueAsNumber;
+		if (Number.isInteger(v) && v >= 1000 && v <= 100000) {
+			scale_error = '';
+			$map_settings.target_scale = v;
+		} else scale_error = 'Merilo mora biti celo število med 1:1000 in 1:100000.';
+	}
+	function set_center(key: 'map_center_n' | 'map_center_e', e: Event) {
+		const input = e.target as HTMLInputElement;
+		if (Number.isFinite(input.valueAsNumber)) $map_settings[key] = input.valueAsNumber;
+		else input.value = String($map_settings[key]);
+	}
+
+	$: outside_border = $map_settings.inside_border === false;
+	const outside_border_text =
+		'Območje karte sega čez mejo DTK50 (rdeča črta). Premakni ga znotraj meje, da lahko ustvariš karto.';
+
 	let title_edited = false;
 	let suggested_title = '';
 
@@ -168,6 +187,12 @@
 						bind:ask_before_moving
 						on:confirmed_move={on_confirmed_move}
 					/>
+					{#if outside_border}
+						<p class="variant-soft-error p-2 mt-2 rounded-container-token">
+							<iconify-icon icon="material-symbols:error"></iconify-icon>
+							{outside_border_text}
+						</p>
+					{/if}
 				</div>
 			</div>
 
@@ -185,7 +210,7 @@
 									<h4 class="h4">Velikost</h4>
 									<div class="btn-group variant-soft">
 										<input
-											hidden
+											class="sr-only"
 											type="radio"
 											id="velikost_a5"
 											bind:group={$map_settings.velikost}
@@ -197,7 +222,7 @@
 											class:variant-filled-primary={$map_settings.velikost == 'a5'}>A5</label
 										>
 										<input
-											hidden
+											class="sr-only"
 											type="radio"
 											id="velikost_a4"
 											bind:group={$map_settings.velikost}
@@ -209,7 +234,7 @@
 											class:variant-filled-primary={$map_settings.velikost == 'a4'}>A4</label
 										>
 										<input
-											hidden
+											class="sr-only"
 											type="radio"
 											id="velikost_a3"
 											bind:group={$map_settings.velikost}
@@ -221,7 +246,7 @@
 											class:variant-filled-primary={$map_settings.velikost == 'a3'}>A3</label
 										>
 										<input
-											hidden
+											class="sr-only"
 											type="radio"
 											id="velikost_custom"
 											bind:group={$map_settings.velikost}
@@ -246,6 +271,7 @@
 												min="14"
 												max="100"
 												step="0.1"
+												aria-label="Širina papirja v cm"
 												bind:value={$map_settings.custom_w_cm}
 											/>
 											×
@@ -255,16 +281,22 @@
 												min="10"
 												max="100"
 												step="0.1"
+												aria-label="Višina papirja v cm"
 												bind:value={$map_settings.custom_h_cm}
 											/>
 										</div>
+										{#if !($map_settings.custom_w_cm >= 14 && $map_settings.custom_w_cm <= 100 && $map_settings.custom_h_cm >= 10 && $map_settings.custom_h_cm <= 100)}
+											<p class="text-error-500 text-sm">
+												Širina mora biti 14–100 cm, višina 10–100 cm.
+											</p>
+										{/if}
 									</div>
 								{:else}
 									<div>
 										<h4 class="h4">Postavitev karte</h4>
 										<div class="btn-group variant-soft">
 											<input
-												hidden
+												class="sr-only"
 												type="radio"
 												id="postavitev_l"
 												bind:group={$map_settings.postavitev}
@@ -274,11 +306,12 @@
 												for="postavitev_l"
 												class="p-2"
 												class:variant-filled-primary={$map_settings.postavitev == 'l'}
-												><iconify-icon icon="material-symbols:crop-landscape-outline-sharp"
+												><span class="sr-only">Ležeče</span><iconify-icon
+													icon="material-symbols:crop-landscape-outline-sharp"
 												></iconify-icon></label
 											>
 											<input
-												hidden
+												class="sr-only"
 												type="radio"
 												id="postavitev_p"
 												bind:group={$map_settings.postavitev}
@@ -288,7 +321,8 @@
 												for="postavitev_p"
 												class="p-2"
 												class:variant-filled-primary={$map_settings.postavitev == 'p'}
-												><iconify-icon icon="material-symbols:crop-portrait-outline-sharp"
+												><span class="sr-only">Pokončno</span><iconify-icon
+													icon="material-symbols:crop-portrait-outline-sharp"
 												></iconify-icon></label
 											>
 										</div>
@@ -296,8 +330,27 @@
 								{/if}
 
 								<div>
-									<h4 class="h4">Merilo</h4>
-									<input class="input" type="number" bind:value={$map_settings.target_scale} />
+									<label for="merilo"><h4 class="h4">Merilo</h4></label>
+									<div class="input-group input-group-divider grid-cols-[auto_1fr] w-48">
+										<div class="input-group-shim">1 :</div>
+										<input
+											id="merilo"
+											type="number"
+											min="1000"
+											max="100000"
+											step="1"
+											list="merila"
+											value={$map_settings.target_scale}
+											on:change={set_scale}
+										/>
+									</div>
+									<datalist id="merila">
+										{#each [5000, 10000, 15000, 20000, 25000, 50000] as m}<option value={m}
+											></option>{/each}
+									</datalist>
+									{#if scale_error}
+										<p class="text-error-500 text-sm">{scale_error}</p>
+									{/if}
 								</div>
 							</div>
 							<br />
@@ -306,18 +359,22 @@
 									class="input inline-block w-auto"
 									type="number"
 									step="any"
-									bind:value={$map_settings.map_center_n}
+									aria-label="Zemljepisna širina sredine karte"
+									value={$map_settings.map_center_n}
+									on:change={(e) => set_center('map_center_n', e)}
 								/>
 								lon=<input
 									class="input inline-block w-auto"
 									type="number"
 									step="any"
-									bind:value={$map_settings.map_center_e}
+									aria-label="Zemljepisna dolžina sredine karte"
+									value={$map_settings.map_center_e}
+									on:change={(e) => set_center('map_center_e', e)}
 								/>
 							</p>
 							{#if $map_settings.map_e && $map_settings.map_n && $map_settings.map_s && $map_settings.map_w}
 								<p class="lead">
-									Trenutni izrez<sub>D96/TM</sub>: e<sub>min</sub>={$map_settings.map_w} n<sub
+									Trenutno območje<sub>D96/TM</sub>: e<sub>min</sub>={$map_settings.map_w} n<sub
 										>min</sub
 									>={$map_settings.map_s}, e<sub>max</sub>={$map_settings.map_e}, n<sub>max</sub
 									>={$map_settings.map_n}
@@ -355,6 +412,7 @@
 								<input
 									class="input"
 									id="naslov1"
+									maxlength="30"
 									type="text"
 									bind:value={naslov1}
 									on:input={() => {
@@ -368,6 +426,7 @@
 								<input
 									class="input"
 									id="naslov2"
+									maxlength="30"
 									type="text"
 									bind:value={naslov2}
 									on:input={() => {
@@ -381,7 +440,7 @@
 								<label for="dodatno"
 									>Dodatna vrstica (Tretja vrstica v desnem stolpcu na ustvarjeni karti)</label
 								>
-								<input class="input" id="dodatno" type="text" bind:value={dodatno} />
+								<input class="input" id="dodatno" type="text" maxlength="70" bind:value={dodatno} />
 							</div>
 							<br />
 							<h4 class="h4">Slike</h4>
@@ -418,6 +477,11 @@
 				<div class="flex justify-center w-100%">
 					<div bind:this={download_link}></div>
 				</div>
+				{#if outside_border}
+					<div class="variant-filled-error text-center mb-4">
+						<p>{outside_border_text}</p>
+					</div>
+				{/if}
 				{#if get_map_promise}
 					{#await get_map_promise}
 						<div class="flex justify-center">
@@ -431,7 +495,10 @@
 							<p>{value}</p>
 						</div>
 						<div class="flex justify-center w-100% mt-4">
-							<button class="btn variant-filled-primary inline-block" on:click={get_map}
+							<button
+								class="btn variant-filled-primary inline-block"
+								disabled={outside_border}
+								on:click={get_map}
 								>Ustvari novo karto <iconify-icon icon="mdi:map-plus"></iconify-icon></button
 							>
 						</div>
@@ -446,21 +513,20 @@
 							>
 						</div>
 						<div class="flex justify-center w-100% mt-4">
-							<button class="btn variant-filled-primary inline-block" on:click={get_map}
-								>Poizkusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
+							<button
+								class="btn variant-filled-primary inline-block"
+								disabled={outside_border}
+								on:click={get_map}
+								>Poskusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
 							>
 						</div>
 					{/await}
-				{:else if $map_settings.inside_border === false}
-					<div class="variant-filled-error text-center">
-						<p>
-							<iconify-icon icon="material-symbols:error"></iconify-icon>Karta je izven območja
-							DTK50.
-						</p>
-					</div>
 				{:else}
 					<div class="flex justify-center w-100%">
-						<button class="btn variant-filled-primary inline-block" on:click={get_map}
+						<button
+							class="btn variant-filled-primary inline-block"
+							disabled={outside_border}
+							on:click={get_map}
 							>Ustvari karto <iconify-icon icon="mdi:map-plus"></iconify-icon></button
 						>
 					</div>

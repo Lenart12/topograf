@@ -89,14 +89,14 @@ class MapBaseRequest(BaseModel):
     @classmethod
     def validate_map_size_w(cls, v: float) -> float:
         if v > 1:
-            raise ValueError('Velikost karte je prevelika (širina) (max 1m)')
+            raise ValueError('Velikost karte je prevelika (širina, max 100 cm)')
         return v
 
     @field_validator('map_size_h_m')
     @classmethod
     def validate_map_size_h(cls, v: float) -> float:
         if v > 1:
-            raise ValueError('Velikost karte je prevelika (višina) (max 1m)')
+            raise ValueError('Velikost karte je prevelika (višina, max 100 cm)')
         return v
 
     @field_validator('zoom_adjust')
@@ -167,7 +167,7 @@ class MapCreateRequest(MapBaseRequest):
     @classmethod
     def validate_dodatno(cls, v: str) -> str:
         if len(v) > 70:
-            raise ValueError('Dodatna vrstica je predolgo (max 70 znakov)')
+            raise ValueError('Dodatna vrstica je predolga (max 70 znakov)')
         return v
 
 

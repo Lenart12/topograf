@@ -23,6 +23,14 @@
 
 	let update_preview: () => Promise<void>;
 
+	$: cps_outside = $control_points.filter(
+		({ options: { e, n } }) =>
+			e < $map_settings.map_w ||
+			e > $map_settings.map_e ||
+			n < $map_settings.map_s ||
+			n > $map_settings.map_n
+	).length;
+
 	let import_error = '';
 	async function load_cps_json(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -264,6 +272,12 @@
 						<iconify-icon icon="mdi:info"></iconify-icon> Ni kontrolnih točk
 					</h4>
 					<p class="lead">Dodaj nove kontrolne točke s klikom na zemljevid.</p>
+					{#if cps_outside > 0}
+						<p class="variant-soft-warning p-2 rounded-container-token">
+							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+							Kontrolne točke izven območja karte: {cps_outside}. Premakni ali odstrani jih.
+						</p>
+					{/if}
 				</div>
 			{:else}
 				<hr class="!border-t-2" />
@@ -433,12 +447,15 @@
 				{/if}
 				<input
 					id="import_control_points"
-					class="hidden"
+					class="sr-only peer"
 					type="file"
 					accept="application/json"
 					on:change={load_cps_json}
 				/>
-				<label for="import_control_points" class="btn variant-filled-primary">
+				<label
+					for="import_control_points"
+					class="btn variant-filled-primary peer-focus-visible:ring-2 peer-focus-visible:ring-primary-300"
+				>
 					<iconify-icon icon="mdi:file-upload"></iconify-icon> Uvozi JSON
 				</label>
 			</div>
