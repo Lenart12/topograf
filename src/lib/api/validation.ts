@@ -19,6 +19,7 @@ class MapBaseRequest {
   epsg: string;
   raster_type: RasterType;
   zoom_adjust: number;
+  pas_mix: number;
   raster_source: PathLike;
   map_size_w_m: number;
   map_size_h_m: number;
@@ -39,6 +40,8 @@ class MapBaseRequest {
     this.raster_type = fd.get('raster_type') as RasterType;
     this.zoom_adjust = fd.get_number('zoom_adjust');
     if (![-1, 0, 1].includes(this.zoom_adjust)) throw new Error('Zoom adjust je napačen (-1, 0 ali 1)');
+    this.pas_mix = fd.get_number('pas_mix');
+    if (!Number.isInteger(this.pas_mix) || this.pas_mix < 0 || this.pas_mix > 100) throw new Error('Mešanje lidar senčenja je napačno (0-100 %)');
     this.raster_source = (() => {
       switch (this.raster_type) {
         case 'dtk50': return DTK50_FOLDER;

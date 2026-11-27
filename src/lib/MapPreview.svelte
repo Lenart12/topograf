@@ -23,7 +23,8 @@
 	let epsg: string;
 	let raster_type: RasterType;
 	let zoom_adjust: number;
-	$: ({ map_w, map_s, map_e, map_n, epsg, raster_type, zoom_adjust } = $base_request);
+	let pas_mix: number;
+	$: ({ map_w, map_s, map_e, map_n, epsg, raster_type, zoom_adjust, pas_mix } = $base_request);
 	export let preview_correct: boolean;
 
 	export let clear_preview: () => void;
@@ -36,6 +37,7 @@
 	let _epsg: string;
 	let _raster_type: RasterType;
 	let _zoom_adjust: number;
+	let _pas_mix: number;
 
 	$: preview_correct = _map_w === map_w && _map_s === map_s && _map_e === map_e && _map_n === map_n;
 
@@ -156,6 +158,7 @@
 			preview_correct &&
 			_raster_type === raster_type &&
 			_zoom_adjust == zoom_adjust &&
+			_pas_mix === pas_mix &&
 			_epsg === epsg
 		) {
 			console.log('update_raster skip', src);
@@ -221,6 +224,7 @@
 			_map_n = map_n;
 			_raster_type = raster_type;
 			_zoom_adjust = zoom_adjust;
+			_pas_mix = pas_mix;
 			_epsg = epsg;
 
 			sync_cps($control_points, $cp_settings.center_dot);
@@ -233,6 +237,7 @@
 
 	$: raster_type !== undefined &&
 		zoom_adjust !== undefined &&
+		pas_mix !== undefined &&
 		epsg !== undefined &&
 		preview_correct &&
 		update_raster('props');

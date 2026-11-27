@@ -2,6 +2,9 @@
 	import { AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import { map_settings } from '$lib/map_settings';
 
+	// Applied on release, so dragging does not request a preview for every step
+	let pas_mix = $map_settings.pas_mix;
+
 	$: raster_managed_epsg = $map_settings.raster_type === 'dtk25';
 </script>
 
@@ -291,6 +294,47 @@
 					</div>
 				</label>
 			</div>
+
+			{#if $map_settings.raster_type !== 'pas'}
+				<h3 class="h3">Mešanje lidar senčenja</h3>
+				<div>
+					<label for="pas_mix_on">
+						<p>
+							Mešanje sloja lidar senčenja z rasterskim slojem {$map_settings.pas_mix_on
+								? 'vklopljeno'
+								: 'izklopljeno'}
+						</p>
+						<div>
+							<SlideToggle
+								name="pas_mix_on"
+								bind:checked={$map_settings.pas_mix_on}
+								rounded="rounded-none"
+								size="sm"
+								active="bg-primary-500"
+							/>
+						</div>
+					</label>
+				</div>
+				{#if $map_settings.pas_mix_on}
+					<p class="text-sm">
+						Poudari relief tako, da se rasterski sloj osenči z lidar senčenjem. Pri 100 % so sence
+						enako temne kot na samem sloju PAS, pri nižjih vrednostih pa sorazmerno svetlejše.
+					</p>
+					<div class="flex flex-row gap-4 items-center">
+						<input
+							class="flex-1"
+							id="pas_mix"
+							type="range"
+							min="5"
+							max="100"
+							step="5"
+							bind:value={pas_mix}
+							on:change={() => ($map_settings.pas_mix = pas_mix)}
+						/>
+						<span class="w-12 text-right">{pas_mix} %</span>
+					</div>
+				{/if}
+			{/if}
 		</div>
 	</svelte:fragment>
 </AccordionItem>

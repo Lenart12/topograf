@@ -16,6 +16,7 @@ export type CreatedMapConf = {
   epsg: string;
   edge_wgs84: boolean;
   raster_type?: string;
+  pas_mix?: number;
   control_points?: { cps: ControlPointOptions[] };
   slikal: string | null;
   slikad: string | null;

@@ -62,6 +62,7 @@ class MapBaseRequest(BaseModel):
     raster_type: RasterType
     raster_source: str = ""
     zoom_adjust: int
+    pas_mix: int = 0  # strength in % of the lidar hillshade (PAS) multiplied over the base layer
     map_size_w_m: float
     map_size_h_m: float
     output_folder: str = ""
@@ -102,6 +103,12 @@ class MapBaseRequest(BaseModel):
     def validate_zoom_adjust(cls, v: int) -> int:
         if v not in [-1, 0, 1]:
             raise ValueError('Nivo podrobnosti je napačen (-1, 0 ali 1)')
+        return v
+
+    @field_validator('pas_mix')
+    def validate_pas_mix(cls, v: int) -> int:
+        if not 0 <= v <= 100:
+            raise ValueError('Mešanje lidar senčenja je napačno (0-100 %)')
         return v
 
 

@@ -45,6 +45,8 @@ export interface CreateMapBaseRequest {
   epsg: string;
   raster_type: RasterType;
   zoom_adjust: number;
+  // strength in % of the lidar hillshade (PAS) multiplied over the base layer
+  pas_mix: number;
   map_size_w_m: number;
   map_size_h_m: number;
 }
@@ -74,6 +76,7 @@ function FormatMapBaseRequest(c: CreateMapBaseRequest) {
   fd.append('epsg', c.epsg);
   fd.append('raster_type', c.raster_type);
   fd.append('zoom_adjust', c.zoom_adjust.toString());
+  fd.append('pas_mix', c.pas_mix.toString());
   fd.append('map_size_w_m', c.map_size_w_m.toString());
   fd.append('map_size_h_m', c.map_size_h_m.toString());
   return fd;

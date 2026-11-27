@@ -68,7 +68,11 @@
 			'Območje (D96/TM)',
 			`e ${fmt_int(c.map_w)} – ${fmt_int(c.map_e)} m, n ${fmt_int(c.map_s)} – ${fmt_int(c.map_n)} m`
 		],
-		['Rasterski sloj', c.raster_type !== undefined ? raster_names[c.raster_type] : ''],
+		[
+			'Rasterski sloj',
+			(c.raster_type !== undefined ? raster_names[c.raster_type] : '') +
+				(c.pas_mix && c.raster_type !== 'pas' ? ` + lidar senčenje (PAS) ${c.pas_mix} %` : '')
+		],
 		['Koordinatni sistem', epsg_names[c.epsg] ?? c.epsg],
 		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
 		['Kontrolne točke', cp_count ? `${cp_count}` : ''],

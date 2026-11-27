@@ -18,7 +18,7 @@ import requests
 import shapely
 import urllib3
 import xyzservices
-from PIL import Image
+from PIL import Image, ImageChops
 import dto
 from common import logger, USE_CACHE, get_cache_dir, get_cache_index
 from progress import ProgressTracker, NoProgress, ProgressError
@@ -338,6 +338,22 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
 
     logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
     return mosaic
+
+def mix_pas(img: Image.Image, bounds: tuple[float], strength: int, pt: ProgressTracker = NoProgress) -> Image.Image:
+    """
+    Shades the image with the GURS lidar hillshade (PAS), multiplied in at strength %.
+
+    Parameters
+    ----------
+    bounds : tuple (west, south, east, north)
+        The bounds of the image. EPSG:3794
+    """
+    shade = get_raster_map(dto.RasterType.PAS, GURS_WMTS_URL, 0, bounds, pt)
+    shade = Image.fromarray(rasterio.plot.reshape_as_image(shade), 'RGB').convert('L')
+    shade = shade.resize(img.size, Image.Resampling.LANCZOS)
+    a = strength / 100
+    shade = shade.point(lambda v: round(255 - a * (255 - v)))
+    return ImageChops.multiply(img.convert('RGB'), Image.merge('RGB', [shade] * 3))
 
 def get_transform_for_image(filename: str, world_file: Optional[str], width: int, height: int) -> rasterio.transform.Affine:
     layer_name = os.path.basename(filename)[32 + 1:].removesuffix('.png')

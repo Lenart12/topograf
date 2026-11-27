@@ -18,9 +18,9 @@ import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, grid_margin_m, get_cache_dir, deg_to_deg_min_sec
 from control_points import draw_control_points, create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
-from raster import GURS_WMTS_URL, get_raster_map, reambulate_raster
+from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster
 
-def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pt: ProgressTracker = NoProgress):
+def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pas_mix: int, pt: ProgressTracker = NoProgress):
     """
     Returns the map image, the grid image, and the transformers for converting between the map and the world.
 
@@ -68,6 +68,10 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
         logger.info('Skipping raster map.')
         grid_img = Image.new('RGB', grid_size_px, 0xFFFFFF)
         pt.step(0.9)
+
+    if pas_mix > 0 and raster_type != dto.RasterType.PAS:
+        pt.msg('Mešanje lidar senčenja')
+        grid_img = mix_pas(grid_img, map_bounds, pas_mix, pt.sub(0.9, 0.95))
 
     # Create a transformer for converting between the grid and the world
     grid_to_world_tr = rasterio.transform.AffineTransformer(rasterio.transform.from_bounds(*map_bounds, *grid_img.size))
@@ -323,7 +327,7 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
         pt.step(1)
         return real_to_map_tr.xy(0, grid_border[3] + border_bottom_px)[0]
 
-def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg, edge_wgs84, target_scale, raster_source, real_to_map_tr, pt: ProgressTracker = NoProgress):
+def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg, edge_wgs84, target_scale, raster_source, pas_mix, real_to_map_tr, pt: ProgressTracker = NoProgress):
     map_draw = ImageDraw.Draw(map_img)
     
     title_font = ImageFont.truetype('times.ttf', 60)
@@ -507,6 +511,13 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         'pof': 'Geodetska uprava RS (CC BY 4.0)',
         '': 'Rod Jezerska ščuka'
     }[raster_source]
+    if pas_mix > 0 and raster_source != 'pas':
+        if raster_source == '':
+            vir, vir_attr = 'Lidar senčenje (PAS)', 'Geodetska uprava RS (CC BY 4.0)'
+        else:
+            vir = f'{vir} in lidar senčenje (PAS)'
+            if 'Geodetska uprava' not in vir_attr:
+                vir_attr = f'{vir_attr}; Geodetska uprava RS (CC BY 4.0)'
 
     map_source_txt = [
         f'Vir: {vir}',
@@ -572,7 +583,7 @@ def draw_preview_grid(grid_img, bounds, epsg, pt: ProgressTracker = NoProgress):
 
     pt.step(1)
 
-def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
+def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas_mix, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
     target_size = (
         int(preview_width_m * TARGET_DPI / 0.0254),
         int(preview_height_m * TARGET_DPI / 0.0254)
@@ -586,6 +597,10 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pre
         grid_img = Image.new('RGB', target_size, 0xFFFFFF)
         logger.info(f'Created blank raster map. ({target_size})')
         pt.step(0.7)
+
+    if pas_mix > 0 and raster_type != dto.RasterType.PAS:
+        pt.msg('Mešanje lidar senčenja')
+        grid_img = mix_pas(grid_img, bounds, pas_mix, pt.sub(0.7, 0.75))
 
     # Draw coordinate system
     if epsg != 'Brez':
@@ -615,7 +630,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
 
     pt.msg('Pridobivanje podatkov')
     grid_margin = grid_margin_m(r.edge_wgs84, r.epsg)
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, pt.sub(0, 0.3))
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, pt.sub(0, 0.3))
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
@@ -636,7 +651,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     )
 
     pt.msg('Risanje oznak')
-    draw_markings(map_img, markings_bbox, r.naslov1, r.naslov2, r.dodatno, r.slikal, r.slikad, r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, real_to_map_tr, pt.sub(0.8, 0.9))
+    draw_markings(map_img, markings_bbox, r.naslov1, r.naslov2, r.dodatno, r.slikal, r.slikad, r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, real_to_map_tr, pt.sub(0.8, 0.9))
 
     logger.info(f'Saving map to: {output_file}')
     pt.msg('Izdelava predogleda karte')
@@ -683,7 +698,7 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
         r.map_size_h_m - grid_margin[0] - grid_margin[2]
     )
 
-    grid_img = get_preview_image(bounds, r.epsg, r.raster_type, r.raster_source, r.zoom_adjust, *preview_size_m, pt.sub(0, 0.9))
+    grid_img = get_preview_image(bounds, r.epsg, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
 
     output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.png')
 
