@@ -12,7 +12,7 @@
 		map_settings,
 		reambulation_layers
 	} from '$lib/map_settings';
-	import { show_files } from '$lib';
+	import FileInput from '$lib/FileInput.svelte';
 	import proj4 from '$lib/proj';
 
 	let progress_id: string;
@@ -206,14 +206,11 @@
 					</h4>
 				</label>
 				<p class="text-sm">Izbereš lahko več datotek hkrati.</p>
-				<input
-					class="input"
+				<FileInput
 					id="reambulation_layer"
-					type="file"
 					accept="image/png,.pgw"
 					multiple
 					bind:files={$reambulation_layers}
-					use:show_files={$reambulation_layers}
 				/>
 				{#each areas as la}
 					{@const label = areas.length > 1 ? ` ${la.names.join(', ')}` : ''}

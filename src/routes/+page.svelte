@@ -2,7 +2,6 @@
 	import { browser } from '$app/environment';
 	import { onMount, tick } from 'svelte';
 	import proj4 from '$lib/proj';
-	import { show_files } from '$lib';
 	import { debounce } from 'ts-debounce';
 	import CoordSelector from '$lib/CoordSelector.svelte';
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
@@ -21,6 +20,7 @@
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
 	import CreateMap from '$lib/CreateMap.svelte';
+	import FileInput from '$lib/FileInput.svelte';
 	import { markings, request_key } from '$lib/markings';
 
 	export let data: PageData;
@@ -279,25 +279,19 @@
 							<h4 class="h4">Slike</h4>
 							<div>
 								<label for="slikal">Slika levo od naslova</label>
-								<input
-									class="input"
+								<FileInput
 									id="slikal"
-									type="file"
 									accept="image/png, image/jpeg"
 									bind:files={$markings.slikal}
-									use:show_files={$markings.slikal}
 								/>
 							</div>
 
 							<div>
 								<label for="slikad">Slika desno od naslova</label>
-								<input
-									class="input"
+								<FileInput
 									id="slikad"
-									type="file"
 									accept="image/png, image/jpeg"
 									bind:files={$markings.slikad}
-									use:show_files={$markings.slikad}
 								/>
 							</div>
 						</svelte:fragment>
