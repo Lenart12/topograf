@@ -7,7 +7,7 @@
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { control_points } from '$lib/control_points';
 	import type { PageData } from './$types';
-	import { map_settings, base_request } from '$lib/map_settings';
+	import { map_settings, base_request, grid_margin_m } from '$lib/map_settings';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
@@ -104,8 +104,7 @@
 						map_size_w_m={$base_request.map_size_w_m}
 						map_size_h_m={$base_request.map_size_h_m}
 						target_scale={$map_settings.target_scale}
-						edge_wgs84={$map_settings.edge_wgs84}
-						epsg={$map_settings.raster_type === 'dtk25' ? 'EPSG:3912' : $map_settings.epsg}
+						margin_m={$grid_margin_m}
 						bind:map_e={$map_settings.map_e}
 						bind:map_n={$map_settings.map_n}
 						bind:map_s={$map_settings.map_s}

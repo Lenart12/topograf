@@ -15,22 +15,7 @@
 	export let map_size_h_m: number;
 	export let target_scale: number;
 
-	export let edge_wgs84: boolean;
-	export let epsg: string;
-	// Paper margins around the map frame (N, E, S, W), same as grid_margin_m in create_map/common.py
-	$: base_border_m =
-		epsg !== 'Brez'
-			? edge_wgs84
-				? [0.011, 0.0141, 0.0195, 0.0143]
-				: [0.0071, 0.0091, 0.0156, 0.0088]
-			: edge_wgs84
-				? [0.0092, 0.0107, 0.0177, 0.0109]
-				: [0.0045, 0.005, 0.0118, 0.005];
-	// Paper narrower than 20 cm gets a two-row footer with 11 mm more at the bottom
-	$: map_border_m =
-		map_size_w_m < 0.2
-			? [base_border_m[0], base_border_m[1], base_border_m[2] + 0.011, base_border_m[3]]
-			: base_border_m;
+	export let margin_m: number[]; // Paper around the map [top, right, bottom, left]
 
 	let L: typeof import('leaflet');
 	let map: Map;
@@ -108,8 +93,8 @@
 
 		draw_map_border = () => {
 			if (!map || !map_center_marker) return;
-			const real_size_h_m = (map_size_h_m - map_border_m[0] - map_border_m[2]) * target_scale;
-			const real_size_w_m = (map_size_w_m - map_border_m[1] - map_border_m[3]) * target_scale;
+			const real_size_h_m = (map_size_h_m - margin_m[0] - margin_m[2]) * target_scale;
+			const real_size_w_m = (map_size_w_m - margin_m[1] - margin_m[3]) * target_scale;
 			// Convert center to EPSG:3794
 			let centerPoint = proj4('EPSG:4326', 'EPSG:3794', [_map_center_e, _map_center_n]);
 			let rectangle_polygon = [
@@ -181,7 +166,7 @@
 		place_marker([map_center_n, map_center_e]);
 	};
 
-	$: map_border_m &&
+	$: margin_m &&
 		map_size_w_m &&
 		map_size_h_m &&
 		target_scale &&

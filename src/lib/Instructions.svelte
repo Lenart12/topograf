@@ -17,8 +17,8 @@
 				<ol class="list-decimal pl-6 space-y-1">
 					<li>Na zemljevidu izberi območje karte.</li>
 					<li>
-						V odseku <i>Postavitev</i> izberi velikost papirja, postavitev in merilo, v odseku
-						<i>Označbe</i> pa naslov in logotipa.
+						V odseku <i>Postavitev</i> izberi velikost papirja, postavitev, merilo in položaj
+						označb, v odseku <i>Označbe</i> pa naslov in logotipa.
 					</li>
 					<li>
 						Po želji v odsekih <i>Napredne nastavitve</i>, <i>Reambulacija</i> in
@@ -66,14 +66,19 @@
 						podrobnostmi. Na papirju, ožjem od 20 cm, je naslov v svoji vrstici nad merilom in viri,
 						zato je sama karta nekoliko nižja.
 					</p>
+					<p>
+						Označbe (naslov, merilo, koordinatni sistem in vir) so lahko <i>pod karto</i> ali
+						<i>na karti</i>: karta zapolni celo stran, označbe pa so v okvirju v izbranem kotu.
+						Okvir prekrije kontrolne točke pod njim, zato izberi kot, kjer jih ni.
+					</p>
 				</div>
 
 				<div>
 					<h4 class="h4">Označbe</h4>
 					<p>
-						Naslov ima lahko eno ali dve vrstici in je na sredini pod karto. Levo in desno od njega
-						lahko dodaš sliko (npr. logotip rodu ali tekmovanja). Dodatna vrstica se izpiše spodaj
-						desno, pod viri.
+						Naslov ima lahko eno ali dve vrstici in je na sredini pod karto ali v okvirju. Levo in
+						desno od njega lahko dodaš sliko (npr. logotip rodu ali tekmovanja). Dodatna vrstica se
+						izpiše spodaj desno, pod viri.
 					</p>
 				</div>
 

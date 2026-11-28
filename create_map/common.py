@@ -19,30 +19,27 @@ SITE_HOST = 'topograf.scuke.si'
 SITE_URL = f'https://{SITE_HOST}'
 PDF_AUTHOR = f'Topograf - {SITE_HOST}'
 
-# Map settings
-GRID_MARGIN_M = [0.011, 0.0141, 0.0195, 0.0143] # Margin around the A4 paper in meters [top, right, bottom, left]
-# Without the WGS84 edge, whose frame and labels take ~3.9 mm top and bottom and ~5 mm on the sides
-GRID_MARGIN_NO_WGS84_M = [0.0071, 0.0091, 0.0156, 0.0088]
-# Without the WGS84 edge and the grid labels (~3 mm top, ~4 mm sides, ~3.8 mm below)
-GRID_MARGIN_NO_WGS84_NO_GRID_M = [0.0045, 0.005, 0.0118, 0.005]
-
-# With the WGS84 edge but no grid, its band between the frames shrinks to 2 mm (from 3.8 mm and 5.5 mm)
-GRID_MARGIN_NO_GRID_M = [0.0092, 0.0107, 0.0177, 0.0109]
-
-# Narrower paper gets a two-row footer: the title on its own row above the scale and map info
+# Paper the frame outside the map takes by (WGS84 edge, grid): (top, sides, the labels band below the map). Top and sides
+# hold the grid labels and the WGS84 edge with its labels, or only a paper edge without them.
+FRAME_M = {
+    (True, True): (0.011, 0.0142, 0.0038),
+    (True, False): (0.0092, 0.0108, 0.002), # The WGS84 band shrinks to 2 mm without grid labels in it
+    (False, True): (0.0071, 0.009, 0.0039),
+    (False, False): (0.0045, 0.005, 0),
+}
+# The footer below the labels band: a two line title (9.7 mm) and the paper edge (5 mm, see draw_footer), narrower
+# paper gets a row above it for the title
+FOOTER_M = 0.0157
 TWO_ROW_FOOTER_MAX_W_M = 0.2
-TWO_ROW_FOOTER_EXTRA_M = 0.011
+TWO_ROW_FOOTER_TITLE_M = 0.011
 
-def grid_margin_m(edge_wgs84: bool, epsg: str, map_size_w_m: float) -> list[float]:
-    """Paper margin around the map frame. Keep in sync with map_border_m in src/lib/CoordSelector.svelte"""
-    grid = epsg != 'Brez'
-    if edge_wgs84:
-        m = GRID_MARGIN_M if grid else GRID_MARGIN_NO_GRID_M
-    else:
-        m = GRID_MARGIN_NO_WGS84_M if grid else GRID_MARGIN_NO_WGS84_NO_GRID_M
-    if map_size_w_m < TWO_ROW_FOOTER_MAX_W_M:
-        return [m[0], m[1], m[2] + TWO_ROW_FOOTER_EXTRA_M, m[3]]
-    return m
+def grid_margin_m(edge_wgs84: bool, epsg: str, map_size_w_m: float, layout: str) -> list[float]:
+    """Paper margin around the map [top, right, bottom, left]. Keep in sync with grid_margin_m in src/lib/map_settings.ts"""
+    top, side, band = FRAME_M[edge_wgs84, epsg != 'Brez']
+    if layout == 'full_page':
+        return [top, side, top, side]
+    bottom = band + FOOTER_M + (TWO_ROW_FOOTER_TITLE_M if map_size_w_m < TWO_ROW_FOOTER_MAX_W_M else 0)
+    return [top, side, bottom, side]
 
 # Control point reporting settings
 CP_REPORT_PAGE_SIZE_M = (0.21, 0.297) # A4

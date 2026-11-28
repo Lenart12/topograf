@@ -51,6 +51,10 @@ class ControlPointsConfig(BaseModel):
     bounds: Optional[Tuple[float, float, float, float]] = None
 
 
+# Markings in a footer below the map, or in a box over a map that fills the page
+Layout = Literal["footer", "full_page"]
+
+
 class MapBaseRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -115,7 +119,9 @@ class MapBaseRequest(BaseModel):
 
 class MapPreviewRequest(MapBaseRequest):
     request_type: Literal["map_preview"]
-    edge_wgs84: bool = True  # decides the paper margins, so the preview matches the map frame
+    # Decide the paper margins, so the preview matches the map frame
+    edge_wgs84: bool = True
+    layout: Layout = "footer"
 
 
 class MapReambulationRequest(MapBaseRequest):
@@ -126,6 +132,8 @@ class MapCreateRequest(MapBaseRequest):
     request_type: Literal["create_map"]
     target_scale: int
     edge_wgs84: bool
+    layout: Layout = "footer"
+    box_corner: Literal["nw", "ne", "sw", "se"] = "se"  # where the markings box goes in the full page layout
     naslov1: str
     naslov2: str
     dodatno: str

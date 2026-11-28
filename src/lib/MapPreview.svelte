@@ -174,7 +174,8 @@
 			const req = $base_request;
 			const fd = FormatMapPreviewRequest({
 				...req,
-				edge_wgs84: $map_settings.edge_wgs84
+				edge_wgs84: $map_settings.edge_wgs84,
+				layout: $map_settings.layout
 			});
 			const preflight = await fetch('/api/map_preview?preflight=true', {
 				method: 'POST',

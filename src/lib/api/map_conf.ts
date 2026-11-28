@@ -34,6 +34,8 @@ export async function conf_to_form(conf: Record<string, any>, map_dir: string) {
     map_size_h_m: conf.map_size_h_m,
     target_scale: conf.target_scale,
     edge_wgs84: conf.edge_wgs84 ?? true,
+    layout: conf.layout ?? 'footer', // Maps before the full page layout
+    box_corner: conf.box_corner ?? 'se',
     naslov1: conf.naslov1 ?? '',
     naslov2: conf.naslov2 ?? '',
     dodatno: conf.dodatno ?? '',

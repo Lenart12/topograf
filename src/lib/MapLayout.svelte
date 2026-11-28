@@ -12,6 +12,16 @@
 		['l', 'Ležeče', 'material-symbols:crop-landscape-outline-sharp'],
 		['p', 'Pokončno', 'material-symbols:crop-portrait-outline-sharp']
 	] as const;
+	const layouts = [
+		['footer', 'Pod karto', 'material-symbols:call-to-action-outline-sharp'],
+		['full_page', 'Na karti', 'material-symbols:fullscreen-sharp']
+	] as const;
+	const corners = [
+		['nw', 'Zgoraj levo', 'material-symbols:north-west'],
+		['ne', 'Zgoraj desno', 'material-symbols:north-east'],
+		['sw', 'Spodaj levo', 'material-symbols:south-west'],
+		['se', 'Spodaj desno', 'material-symbols:south-east']
+	] as const;
 	const fmt_int = (v: number) => Math.round(v).toLocaleString('sl-SI');
 
 	// Applied on change, not per keystroke, so half-typed values don't move the area
@@ -141,6 +151,52 @@
 					<p class="text-error-500 text-sm">{scale_error}</p>
 				{/if}
 			</div>
+
+			<div class="space-y-1">
+				<h4 class="h4">Označbe</h4>
+				<div class="btn-group variant-soft">
+					{#each layouts as [value, label, icon]}
+						<input
+							class="sr-only"
+							type="radio"
+							id="layout_{value}"
+							bind:group={$map_settings.layout}
+							{value}
+						/>
+						<label
+							for="layout_{value}"
+							class="p-2 flex items-center gap-1"
+							class:variant-filled-primary={$map_settings.layout == value}
+							><iconify-icon {icon}></iconify-icon>{label}</label
+						>
+					{/each}
+				</div>
+			</div>
+
+			{#if $map_settings.layout == 'full_page'}
+				<div class="space-y-1">
+					<h4 class="h4">Položaj označb</h4>
+					<div class="btn-group variant-soft">
+						{#each corners as [value, label, icon]}
+							<input
+								class="sr-only"
+								type="radio"
+								id="box_corner_{value}"
+								bind:group={$map_settings.box_corner}
+								{value}
+							/>
+							<label
+								for="box_corner_{value}"
+								class="p-2 flex items-center h-10"
+								title={label}
+								aria-label={label}
+								class:variant-filled-primary={$map_settings.box_corner == value}
+								><iconify-icon {icon}></iconify-icon></label
+							>
+						{/each}
+					</div>
+				</div>
+			{/if}
 		</div>
 
 		<div class="space-y-1 mt-4">

@@ -1,4 +1,8 @@
 
+// Markings in a footer below the map, or in a box over a map that fills the page
+export type Layout = 'footer' | 'full_page';
+export type BoxCorner = 'nw' | 'ne' | 'sw' | 'se';
+
 export type RasterType = 'dtk50' | 'dtk25' | 'dtk10' | 'dtk5' | 'pas' | 'pof' | 'osm' | 'otm' | '';
 
 export type ControlPointOptions = {
@@ -56,10 +60,13 @@ export interface CreateMapBaseRequest {
 export interface CreateMapReambulationRequest extends CreateMapBaseRequest { }
 export interface CreateMapPreviewRequest extends CreateMapBaseRequest {
   edge_wgs84: boolean;
+  layout: Layout;
 }
 export interface CreateMapCreateRequest extends CreateMapBaseRequest {
   target_scale: number;
   edge_wgs84: boolean;
+  layout: Layout;
+  box_corner: BoxCorner;
   naslov1: string;
   naslov2: string;
   dodatno: string;
@@ -91,6 +98,7 @@ export function FormatMapReambulationRequest(c: CreateMapReambulationRequest) {
 export function FormatMapPreviewRequest(c: CreateMapPreviewRequest) {
   const fd = FormatMapBaseRequest(c);
   fd.append('edge_wgs84', String(c.edge_wgs84));
+  fd.append('layout', c.layout);
   return fd;
 }
 
@@ -99,6 +107,8 @@ export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
   // Removed debug statement to avoid accidental output in production
   fd.append('target_scale', String(c.target_scale));
   fd.append('edge_wgs84', String(c.edge_wgs84));
+  fd.append('layout', c.layout);
+  fd.append('box_corner', c.box_corner);
   fd.append('naslov1', c.naslov1);
   fd.append('naslov2', c.naslov2);
   fd.append('dodatno', c.dodatno);

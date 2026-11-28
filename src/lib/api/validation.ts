@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import type { RasterType, ControlPointsConfig } from "./dto"
+import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -67,12 +67,20 @@ class MapBaseRequest {
   }
 }
 
+function get_layout(fd: TopoFormData) {
+  const layout = fd.get('layout') as Layout;
+  if (!['footer', 'full_page'].includes(layout)) throw new Error('Napačna postavitev oznak');
+  return layout;
+}
+
 export class MapPreviewRequest extends MapBaseRequest {
   edge_wgs84: boolean;
+  layout: Layout;
 
   private constructor(tfd: TopoFormData) {
     super('map_preview', tfd);
     this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
+    this.layout = get_layout(tfd);
   }
 
   public static async validate(fd: FormData) {
@@ -97,6 +105,8 @@ export class MapReambulationRequest extends MapBaseRequest {
 export class MapCreateRequest extends MapBaseRequest {
   target_scale: number;
   edge_wgs84: boolean;
+  layout: Layout;
+  box_corner: BoxCorner;
   naslov1: string;
   naslov2: string;
   dodatno: string;
@@ -121,6 +131,9 @@ export class MapCreateRequest extends MapBaseRequest {
     this.dodatno = tfd.get('dodatno');
     if (this.dodatno.length > 70) throw new Error('Dodatna vrstica je predolga (max 70 znakov)');
     this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
+    this.layout = get_layout(tfd);
+    this.box_corner = tfd.get('box_corner') as BoxCorner;
+    if (!['nw', 'ne', 'sw', 'se'].includes(this.box_corner)) throw new Error('Napačen kot za oznake');
     this.slikal = ''
     this.slikad = ''
     this.reambulation_layers = []

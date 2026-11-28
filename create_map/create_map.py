@@ -15,7 +15,7 @@ import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
+from common import logger, TARGET_DPI, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_TITLE_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
 from control_points import draw_control_points
 from cp_report import create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
@@ -329,80 +329,14 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
         pt.step(1)
         return real_to_map_tr.xy(0, grid_border[3] + border_bottom_px)[0]
 
-def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg, edge_wgs84, target_scale, raster_source, pas_mix, two_rows, real_to_map_tr, pt: ProgressTracker = NoProgress):
-    map_draw = ImageDraw.Draw(map_img)
-    
-    scale_font = ImageFont.truetype('timesi.ttf', 24)
-    map_info_font = ImageFont.truetype('timesi.ttf', 28)
-
-    pt.step(0)
-
-    # Draw the scale
-    scale_max_size = 0.05 # 5 cm
-    if map_img.size[0] < map_img.size[1]:
-        scale_max_size = 0.03 # 3 cm
-    scale_max_size = min(scale_max_size, (bbox[2] - bbox[0]) * 0.15) # Leave room for the text on narrow paper
-    # Find the largest scale that fits the map:
-    # 5m, 10m, 20m, 50m, 100m, 200m, 500m, 1km, 2km, 5km, 10km, 20km, 50km, 100km, 200km, 500km, 1000km
-    scale_sizes = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000][::-1]
-    scale_size = next((s for s in scale_sizes if s / target_scale <= scale_max_size), None)
-
-    if scale_size is None:
-        scale_size = scale_max_size * target_scale
-
-    logger.info(f'Drawing scale. ({scale_size}m)')
-
-    # Scale position
-    scale_height = scale_font.getbbox('0')[3]
-    scale_length = scale_size / target_scale
-    scale_line_p0 = real_to_map_tr.colrow(bbox[0], bbox[3])
-    scale_line_p1 = real_to_map_tr.colrow(bbox[0] + scale_length, bbox[3])
-
-    # Main scale line
-    map_draw.line((*scale_line_p0, *scale_line_p1), fill='black', width=2)
-    map_draw.line((*scale_line_p0, scale_line_p0[0], scale_line_p0[1] - scale_height), fill='black', width=2)
-    map_draw.line((*scale_line_p1, scale_line_p1[0], scale_line_p1[1] - scale_height), fill='black', width=2)
-    
-    # Scale text
-    scale_txt = lambda s: f'{s}m' if s < 1000 else f'{s//1000}km'
-    map_draw.text((scale_line_p0[0], scale_line_p0[1] - scale_height - 5), scale_txt(0), fill='black', align='center', anchor='lb', font=scale_font)
-    map_draw.text((scale_line_p1[0], scale_line_p1[1] - scale_height - 5), scale_txt(scale_size), fill='black', align='center', anchor='rb', font=scale_font)
-
-    # Scale markings
-    for i in range(1, 20):
-        scale_line_p = real_to_map_tr.colrow(bbox[0] + i * scale_length / 20, bbox[3])
-        i_scale_height = scale_height / 2
-        if i % 2 == 0:
-            i_scale_height *= 1.2
-        if i % 5 == 0:
-            i_scale_height *= 1.5
-        map_draw.line((*scale_line_p, scale_line_p[0], scale_line_p[1] - i_scale_height), fill='black', width=2)
-
-    pt.step(0.5)
-    # Map info
-    logger.info('Drawing map info.')
-    def get_coord_system_name():
-        if epsg == 'Brez':
-            if edge_wgs84:
-                return 'WGS84'
-            return 'Brez'
-        extra = ''
-        if edge_wgs84:
-            extra = ', WGS84'
-
+def markings_text(epsg, edge_wgs84, target_scale, raster_source, pas_mix, dodatno):
+    """The map info (coordinate system, scale, contour interval) and source lines, top to bottom"""
+    if epsg == 'Brez':
+        cs = 'WGS84' if edge_wgs84 else 'Brez'
+    else:
         crs = pyproj.CRS.from_epsg(int(epsg.split(':')[1]))
-
-        crs_epsg = crs.to_epsg()
-        if crs_epsg == 3794:
-            return f'D96/TM{extra}'
-        elif crs_epsg == 3912:
-            return f'D48/GK{extra}'
-        elif crs_epsg == 8687:
-            return f'D96/UTM33N{extra}'
-        elif crs_epsg == 32633:
-            return f'WGS84/UTM33N{extra}'
-        else:
-            return f'{crs.name}:{crs.to_epsg()}{extra}'
+        names = {3794: 'D96/TM', 3912: 'D48/GK', 8687: 'D96/UTM33N', 32633: 'WGS84/UTM33N'}
+        cs = names.get(crs.to_epsg(), f'{crs.name}:{crs.to_epsg()}') + (', WGS84' if edge_wgs84 else '')
 
     ekvidistanca = {
         'dtk50': '20m',
@@ -410,24 +344,8 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
         'dtk10': '10m',
         'dtk5': '5m',
         'otm': '10m',
-        'osm': 'Brez',
-        'pas': 'Brez',
-        'pof': 'Brez',
-        '': 'Brez'
-    }[raster_source]
+    }.get(raster_source, 'Brez')
 
-    map_info_txt = [
-        f'Koord. sistem: {get_coord_system_name()}',
-        f'Merilo: 1:{int(target_scale)}',
-        f'Ekvidistanca: {ekvidistanca}',
-    ][::-1]
-    
-    map_info_p0 = [scale_line_p1[0] + 10, scale_line_p1[1]]
-    for txt in map_info_txt:
-        map_draw.text(map_info_p0, txt, anchor='lb', fill='black', align='left', font=map_info_font)
-        map_info_p0[1] -= map_info_font.getbbox(txt)[3]
-
-    pt.step(0.8)
     vir = {
         'dtk50': 'Državna topografska karta 1:50.000',
         'dtk25': 'Državna topografska karta 1:25.000',
@@ -458,32 +376,29 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
             if 'Geodetska uprava' not in vir_attr:
                 vir_attr = f'{vir_attr}; Geodetska uprava RS (CC BY 4.0)'
 
-    map_source_txt = [
-        f'Vir: {vir}',
-        f'© {vir_attr}; Ustvarjeno s {SITE_HOST}',
-        f'{dodatno}'
-    ][::-1]
-    map_source_p0 = list(real_to_map_tr.colrow(bbox[2], bbox[3]))
-    # map_source_p0[1] = scale_line_p1[1]
-    for txt in map_source_txt:
-        map_draw.text(map_source_p0, txt, anchor='rb', fill='black', align='right', font=map_info_font)
-        map_source_p0[1] -= map_info_font.getbbox(txt)[3]
+    info = [f'Koord. sistem: {cs}', f'Merilo: 1:{int(target_scale)}', f'Ekvidistanca: {ekvidistanca}']
+    source = [f'Vir: {vir}', f'© {vir_attr}; Ustvarjeno s {SITE_HOST}', dodatno]
+    return info, source
 
-    pt.step(0.9)
-    # Title and logos go between the scale/info and source blocks, or on their own row above them on narrow paper
-    logger.info(f'Drawing title. {naslov1} {naslov2}')
-    x0, y0 = real_to_map_tr.colrow(bbox[0], bbox[1])
-    x1, y1 = real_to_map_tr.colrow(bbox[2], bbox[3])
-    gap = 30
-    if two_rows:
-        y1 = y0 + TWO_ROW_FOOTER_EXTRA_M * TARGET_DPI / 0.0254
-        title_max_w = x1 - x0
-    else:
-        left_w = scale_line_p1[0] - scale_line_p0[0] + 10 + max(map_info_font.getlength(t) for t in map_info_txt)
-        right_w = max(map_info_font.getlength(t) for t in map_source_txt)
-        title_max_w = x1 - x0 - 2 * (max(left_w, right_w) + gap)
+def scale_bar_size(max_length_m, target_scale):
+    """The largest round distance in meters whose scale bar fits max_length_m of paper"""
+    sizes = [1000000, 500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5]
+    return next((s for s in sizes if s / target_scale <= max_length_m), max_length_m * target_scale)
 
-    logo_margin = 30
+def draw_scale(map_draw, x0, y0, length_px, scale_size, font):
+    """Scale bar with its line from (x0, y0) to the right, the ticks and labels above it"""
+    height = font.getbbox('0')[3]
+    map_draw.line((x0, y0, x0 + length_px, y0), fill='black', width=2)
+    for i in range(21):
+        tick = height if i in (0, 20) else height / 2 * (1.2 if i % 2 == 0 else 1) * (1.5 if i % 5 == 0 else 1)
+        x = x0 + i * length_px / 20
+        map_draw.line((x, y0, x, y0 - tick), fill='black', width=2)
+    label = lambda s: f'{s}m' if s < 1000 else f'{s//1000}km'
+    map_draw.text((x0, y0 - height - 5), label(0), fill='black', anchor='lb', font=font)
+    map_draw.text((x0 + length_px, y0 - height - 5), label(scale_size), fill='black', anchor='rb', font=font)
+
+def load_logos(slikal, slikad, size):
+    """The left and right logo (or None) fitted into a size x size square"""
     logos = []
     for fn, side in ((slikal, 'Leva'), (slikad, 'Desna')):
         if not fn:
@@ -495,8 +410,60 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
             raise ProgressError(f'{side} slika ni v podprtem formatu (PNG, JPEG, WEBP).') from e
         except Image.DecompressionBombError as e:
             raise ProgressError(f'{side} slika je prevelika.') from e
-        logo.thumbnail(((y1 - y0) * 0.8, (y1 - y0) * 0.8))
+        logo.thumbnail((size, size))
         logos.append(logo)
+    return logos
+
+def paste_logos(map_img, logos, cx, cy, title_w, margin):
+    """Logos on each side of a title of width title_w centred at (cx, cy)"""
+    logo_l, logo_d = logos
+    if logo_l:
+        map_img.paste(logo_l, (int(cx - title_w / 2 - logo_l.size[0] - margin), int(cy - logo_l.size[1] / 2)), logo_l if logo_l.mode == 'RGBA' else None)
+    if logo_d:
+        map_img.paste(logo_d, (int(cx + title_w / 2 + margin), int(cy - logo_d.size[1] / 2)), logo_d if logo_d.mode == 'RGBA' else None)
+
+def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, target_scale, two_rows, real_to_map_tr, pt: ProgressTracker = NoProgress):
+    """Markings in the footer below the map: scale and map info left, sources right, title and logos between them
+    (or on their own row above on narrow paper). bbox (left, top, right, bottom) in meters on the paper."""
+    map_draw = ImageDraw.Draw(map_img)
+    scale_font = ImageFont.truetype('timesi.ttf', 24)
+    map_info_font = ImageFont.truetype('timesi.ttf', 28)
+    pt.step(0)
+
+    scale_max_size = 0.05 if map_img.size[0] >= map_img.size[1] else 0.03
+    scale_max_size = min(scale_max_size, (bbox[2] - bbox[0]) * 0.15) # Leave room for the text on narrow paper
+    scale_size = scale_bar_size(scale_max_size, target_scale)
+    logger.info(f'Drawing scale. ({scale_size}m)')
+    scale_p0 = real_to_map_tr.colrow(bbox[0], bbox[3])
+    scale_p1 = real_to_map_tr.colrow(bbox[0] + scale_size / target_scale, bbox[3])
+    draw_scale(map_draw, *scale_p0, scale_p1[0] - scale_p0[0], scale_size, scale_font)
+    pt.step(0.5)
+
+    logger.info('Drawing map info.')
+    y = scale_p1[1]
+    for txt in info[::-1]:
+        map_draw.text((scale_p1[0] + 10, y), txt, anchor='lb', fill='black', font=map_info_font)
+        y -= map_info_font.getbbox(txt)[3]
+    x, y = real_to_map_tr.colrow(bbox[2], bbox[3])
+    for txt in source[::-1]:
+        map_draw.text((x, y), txt, anchor='rb', fill='black', font=map_info_font)
+        y -= map_info_font.getbbox(txt)[3]
+    pt.step(0.9)
+
+    logger.info(f'Drawing title. {naslov1} {naslov2}')
+    x0, y0 = real_to_map_tr.colrow(bbox[0], bbox[1])
+    x1, y1 = real_to_map_tr.colrow(bbox[2], bbox[3])
+    gap = 30
+    if two_rows:
+        y1 = y0 + TWO_ROW_FOOTER_TITLE_M * TARGET_DPI / 0.0254
+        title_max_w = x1 - x0
+    else:
+        left_w = scale_p1[0] - scale_p0[0] + 10 + max(map_info_font.getlength(t) for t in info)
+        right_w = max(map_info_font.getlength(t) for t in source)
+        title_max_w = x1 - x0 - 2 * (max(left_w, right_w) + gap)
+
+    logo_margin = 30
+    logos = load_logos(slikal, slikad, (y1 - y0) * 0.8)
 
     # Shrink the title and logos together to fit, down to half size
     title_lines = [naslov1, naslov2] if naslov1 and naslov2 else [f'{naslov1}{naslov2}']
@@ -513,20 +480,77 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
     if len(title_lines) == 2:
         title_y = y1
         for txt in title_lines[::-1]:
-            map_draw.text((cx, title_y), txt, fill='black', align='center', anchor='mb', font=title_font)
+            map_draw.text((cx, title_y), txt, fill='black', anchor='mb', font=title_font)
             title_y -= title_font.getbbox(txt)[3]
     else:
-        map_draw.text((cx, (y0 + y1) / 2), title_lines[0], fill='black', align='center', anchor='mm', font=title_font)
-
-    logo_l, logo_d = logos
-    if logo_l:
-        p0 = (int(cx - title_w / 2 - logo_l.size[0] - logo_margin), int((y0 + y1 - logo_l.size[1]) / 2))
-        map_img.paste(logo_l, p0, logo_l if logo_l.mode == 'RGBA' else None)
-    if logo_d:
-        p0 = (int(cx + title_w / 2 + logo_margin), int((y0 + y1 - logo_d.size[1]) / 2))
-        map_img.paste(logo_d, p0, logo_d if logo_d.mode == 'RGBA' else None)
-
+        map_draw.text((cx, (y0 + y1) / 2), title_lines[0], fill='black', anchor='mm', font=title_font)
+    paste_logos(map_img, logos, cx, (y0 + y1) / 2, title_w, logo_margin)
     pt.step(1)
+
+def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slikad, info, source, target_scale):
+    """Markings in a white box in a corner of the map (grid_rect in pixels), sized to its content: the title row,
+    below it the scale and map info left and the sources right, or the sources under the map info on narrow maps"""
+    map_draw = ImageDraw.Draw(map_img)
+    scale_font = ImageFont.truetype('timesi.ttf', 24)
+    info_font = ImageFont.truetype('timesi.ttf', 28)
+    px = lambda m: round(m * TARGET_DPI / 0.0254)
+    pad, gap, inset = px(0.0015), px(0.004), px(0.003)
+    ascent, descent = info_font.getmetrics()
+    line_h = ascent + descent
+    max_w = grid_rect[2] - grid_rect[0] - 2 * inset - 2 * pad # Content width that fits the map
+
+    source = [t for t in source if t]
+    scale_size = scale_bar_size(0.02, target_scale)
+    scale_len = px(scale_size / target_scale)
+    left_w = scale_len + 10 + max(info_font.getlength(t) for t in info)
+    right_w = max(info_font.getlength(t) for t in source)
+    stacked = left_w + gap + right_w > max_w
+    if stacked:
+        text_w, text_h = max(left_w, right_w), (len(info) + len(source)) * line_h + pad
+    else:
+        text_w, text_h = left_w + gap + right_w, max(len(info), len(source)) * line_h
+
+    # The title row: title lines between the logos, shrunk together down to half size to fit
+    title_lines = [t for t in (naslov1, naslov2) if t]
+    logos = load_logos(slikal, slikad, px(0.008))
+    # As wide on both sides, so the title stays centred
+    logos_w = lambda: 2 * max((logo.size[0] + gap for logo in logos if logo), default=0)
+    title_w = max((ImageFont.truetype('times.ttf', 60).getlength(t) for t in title_lines), default=0)
+    fit = max(0.5, min(1, max_w / (title_w + logos_w()))) if title_w + logos_w() else 1
+    title_font = ImageFont.truetype('times.ttf', int(60 * fit))
+    for logo in logos:
+        if logo and fit < 1:
+            logo.thumbnail((logo.size[0] * fit, logo.size[1] * fit))
+    title_ascent, title_descent = title_font.getmetrics()
+    title_h = len(title_lines) * (title_ascent + title_descent)
+    title_w = max((title_font.getlength(t) for t in title_lines), default=0)
+    row_h = max([title_h] + [logo.size[1] for logo in logos if logo])
+
+    w = round(max(text_w, title_w + logos_w()) + 2 * pad)
+    h = round(pad + row_h + (px(0.001) if row_h else 0) + text_h + pad)
+    x = grid_rect[0] + inset if corner[1] == 'w' else grid_rect[2] - inset - w
+    y = grid_rect[1] + inset if corner[0] == 'n' else grid_rect[3] - inset - h
+    logger.info(f'Drawing markings box. ({corner}, {w}x{h}px, stacked {stacked})')
+    map_draw.rectangle((x, y, x + w - 1, y + h - 1), fill='white', outline='black', width=3)
+
+    cx = x + w / 2
+    title_y = y + pad + (row_h - title_h) / 2
+    for txt in title_lines:
+        map_draw.text((cx, title_y), txt, fill='black', anchor='ma', font=title_font)
+        title_y += title_ascent + title_descent
+    paste_logos(map_img, logos, cx, y + pad + row_h / 2, title_w, gap)
+
+    bottom = y + h - pad
+    for i, txt in enumerate(source[::-1]):
+        if stacked:
+            map_draw.text((x + pad, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
+        else:
+            map_draw.text((x + w - pad, bottom - i * line_h), txt, fill='black', anchor='rd', font=info_font)
+    if stacked:
+        bottom -= len(source) * line_h + pad
+    for i, txt in enumerate(info[::-1]):
+        map_draw.text((x + pad + scale_len + 10, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
+    draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)
 
 def draw_preview_grid(grid_img, bounds, epsg, pt: ProgressTracker = NoProgress):
     pt.step(0)
@@ -635,7 +659,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
     pt.msg('Pridobivanje podatkov')
-    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m)
+    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
     map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
     pt.msg('Risanje mreže')
@@ -646,15 +670,16 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         pt.msg('Risanje KT')
         draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7))
 
-    markings_bbox = (
-        grid_margin[3],
-        float(border_bottom),
-        r.map_size_w_m - grid_margin[1],
-        r.map_size_h_m - 0.005
-    )
-
+    # After the control points, the markings box covers the course under it
     pt.msg('Risanje oznak')
-    draw_markings(map_img, markings_bbox, r.naslov1, r.naslov2, r.dodatno, r.slikal, r.slikad, r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.7, 0.8))
+    info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
+    if r.layout == 'footer':
+        footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
+        draw_footer(map_img, footer_bbox, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.7, 0.8))
+    else:
+        gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
+        grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
+        draw_markings_box(map_img, grid_rect, r.box_corner, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale)
 
     logger.info(f'Saving map to: {output_file}')
     pt.msg('Izdelava predogleda karte')
@@ -715,7 +740,7 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
     logger.info(f'Creating map preview. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.epsg}, {r.raster_source})')
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
     
-    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m)
+    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
     preview_size_m = (
         r.map_size_w_m - grid_margin[1] - grid_margin[3],
         r.map_size_h_m - grid_margin[0] - grid_margin[2]

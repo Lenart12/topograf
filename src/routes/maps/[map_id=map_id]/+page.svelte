@@ -22,6 +22,12 @@
 		osm: 'OpenStreetMap',
 		'': 'Brez'
 	};
+	const corner_names: Record<string, string> = {
+		nw: 'zgoraj levo',
+		ne: 'zgoraj desno',
+		sw: 'spodaj levo',
+		se: 'spodaj desno'
+	};
 	const epsg_names: Record<string, string> = {
 		'EPSG:3794': 'D96/TM (EPSG:3794)',
 		'EPSG:3912': 'D48/GK (EPSG:3912)',
@@ -76,6 +82,10 @@
 		],
 		['Koordinatni sistem', epsg_names[c.epsg] ?? c.epsg],
 		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
+		[
+			'Označbe',
+			c.layout === 'full_page' ? `Na karti, ${corner_names[c.box_corner ?? 'se']}` : 'Pod karto'
+		],
 		['Kontrolne točke', cp_count ? `${cp_count}` : ''],
 		['Dodatno', c.dodatno]
 	].filter(([, value]) => value);
