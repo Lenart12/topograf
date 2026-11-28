@@ -5,8 +5,21 @@ import type { PathLike } from "node:fs";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { booleanContains } from "@turf/boolean-contains";
+import proj4 from "$lib/proj";
+import { dtk50_pages_border } from "$lib/dtk50_borders";
 
 export type RequestType = 'map_preview' | 'create_map' | 'map_reambulation';
+
+// Same check as the map selector (CoordSelector), for any raster layer; GeoJSON wants [lng, lat] and a closed ring
+const dtk50_border = {
+  type: 'Polygon' as const,
+  coordinates: [[...dtk50_pages_border, dtk50_pages_border[0]].map(([lat, lng]) => [lng, lat])]
+};
+function inside_dtk50(w: number, s: number, e: number, n: number) {
+  const corners = [[w, s], [e, s], [e, n], [w, n], [w, s]].map((p) => proj4('EPSG:3794', 'EPSG:4326', p));
+  return booleanContains(dtk50_border, { type: 'Polygon', coordinates: [corners] });
+}
 
 class MapBaseRequest {
   id: string = '';
@@ -27,7 +40,7 @@ class MapBaseRequest {
   output_folder: PathLike;
 
 
-  constructor(request_type: RequestType, fd: TopoFormData) {
+  constructor(request_type: RequestType, fd: TopoFormData, check_border = true) {
     this.request_type = request_type;
     this.map_w = fd.get_number('map_w');
     this.map_s = fd.get_number('map_s');
@@ -35,6 +48,8 @@ class MapBaseRequest {
     this.map_n = fd.get_number('map_n');
     if (this.map_w >= this.map_e) throw new Error('map_w >= map_e');
     if (this.map_s >= this.map_n) throw new Error('map_s >= map_n');
+    if (check_border && !inside_dtk50(this.map_w, this.map_s, this.map_e, this.map_n))
+      throw new Error('Območje karte sega čez mejo DTK50');
     this.epsg = fd.get('epsg');
     if (!/^EPSG:\d+$|^Brez$/.test(this.epsg)) throw new Error('Koordinatni sistem je napačen (EPSG:xxxx ali Brez)');
     this.raster_type = fd.get('raster_type') as RasterType;
@@ -119,8 +134,8 @@ export class MapCreateRequest extends MapBaseRequest {
   regenerate: boolean;
 
   private constructor(tfd: TopoFormData, regenerate: boolean) {
-    super('create_map', tfd);
-    // Regenerating an expired map keeps its points as they were, older maps allowed them anywhere
+    // Regenerating an expired map keeps its area and points as they were, older maps allowed them anywhere
+    super('create_map', tfd, !regenerate);
     this.regenerate = regenerate;
     this.target_scale = tfd.get_number('target_scale');
     if (!Number.isInteger(this.target_scale) || this.target_scale < 1000 || this.target_scale > 100000)
