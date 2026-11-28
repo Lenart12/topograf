@@ -25,16 +25,16 @@ let rebuilding: Promise<void> | undefined;
 const touched = new Set<string>(); // Updated during a rebuild, scanned again after it
 let save_timer: ReturnType<typeof setTimeout> | undefined;
 
-const restored = fs.readFile(INDEX_FILE, 'utf8').then(
-  (text) => {
+const restored = fs
+  .readFile(INDEX_FILE, 'utf8')
+  .then((text) => {
     const saved = JSON.parse(text);
     maps = new Map(saved.maps);
     errors = new Map(saved.errors);
     cache_bytes = saved.cache_bytes;
     rebuilt_at = saved.rebuilt_at;
-  },
-  () => {} // First start, or unreadable: rebuilt at start
-);
+  })
+  .catch(() => {}); // First start, or unreadable or corrupt: rebuilt at start
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const created = (st: Stats) => st.birthtimeMs || st.mtimeMs; // sshfs has no birth time
@@ -114,11 +114,13 @@ function put(id: string, { map, error }: Awaited<ReturnType<typeof scan_id>>) {
 
 // Coalesces the writes of jobs that finish close together
 function save() {
-  save_timer ??= setTimeout(async () => {
+  save_timer ??= setTimeout(() => {
     save_timer = undefined;
     const data = JSON.stringify({ maps: [...maps], errors: [...errors], cache_bytes, rebuilt_at });
-    await fs.writeFile(`${INDEX_FILE}.part`, data);
-    await fs.rename(`${INDEX_FILE}.part`, INDEX_FILE);
+    // A failed write (disk full) must not reject unhandled, that exits the server
+    fs.writeFile(`${INDEX_FILE}.part`, data)
+      .then(() => fs.rename(`${INDEX_FILE}.part`, INDEX_FILE))
+      .catch((e) => console.error('Admin index save', e));
   }, 10_000);
 }
 
