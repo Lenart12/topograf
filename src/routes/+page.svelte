@@ -12,6 +12,7 @@
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
+	import MapLayout from '$lib/MapLayout.svelte';
 
 	export let data: PageData;
 
@@ -77,21 +78,6 @@
 
 			return 'Karta je bila uspešno ustvarjena.';
 		})();
-	}
-
-	// Applied on change, not per keystroke, so half-typed values don't move the area
-	let scale_error = '';
-	function set_scale(e: Event) {
-		const v = (e.target as HTMLInputElement).valueAsNumber;
-		if (Number.isInteger(v) && v >= 1000 && v <= 100000) {
-			scale_error = '';
-			$map_settings.target_scale = v;
-		} else scale_error = 'Merilo mora biti celo število med 1:1000 in 1:100000.';
-	}
-	function set_center(key: 'map_center_n' | 'map_center_e', e: Event) {
-		const input = e.target as HTMLInputElement;
-		if (Number.isFinite(input.valueAsNumber)) $map_settings[key] = input.valueAsNumber;
-		else input.value = String($map_settings[key]);
 	}
 
 	$: outside_border = $map_settings.inside_border === false;
@@ -198,190 +184,7 @@
 
 			<div class="p-4">
 				<Accordion regionControl="variant-soft" regionPanel="variant-soft">
-					<AccordionItem open>
-						<svelte:fragment slot="summary">
-							<h3 class="h3">
-								Postavitev <iconify-icon icon="material-symbols:resize"></iconify-icon>
-							</h3>
-						</svelte:fragment>
-						<svelte:fragment slot="content">
-							<div class="flex flex-row gap-8 flex-wrap">
-								<div>
-									<h4 class="h4">Velikost</h4>
-									<div class="btn-group variant-soft">
-										<input
-											class="sr-only"
-											type="radio"
-											id="velikost_a5"
-											bind:group={$map_settings.velikost}
-											value="a5"
-										/>
-										<label
-											for="velikost_a5"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.velikost == 'a5'}>A5</label
-										>
-										<input
-											class="sr-only"
-											type="radio"
-											id="velikost_a4"
-											bind:group={$map_settings.velikost}
-											value="a4"
-										/>
-										<label
-											for="velikost_a4"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.velikost == 'a4'}>A4</label
-										>
-										<input
-											class="sr-only"
-											type="radio"
-											id="velikost_a3"
-											bind:group={$map_settings.velikost}
-											value="a3"
-										/>
-										<label
-											for="velikost_a3"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.velikost == 'a3'}>A3</label
-										>
-										<input
-											class="sr-only"
-											type="radio"
-											id="velikost_custom"
-											bind:group={$map_settings.velikost}
-											value="custom"
-										/>
-										<label
-											for="velikost_custom"
-											class="p-2"
-											class:variant-filled-primary={$map_settings.velikost == 'custom'}
-											>Po meri</label
-										>
-									</div>
-								</div>
-
-								{#if $map_settings.velikost == 'custom'}
-									<div>
-										<h4 class="h4">Širina × višina (cm)</h4>
-										<div class="flex items-center gap-2">
-											<input
-												class="input w-24"
-												type="number"
-												min="14"
-												max="100"
-												step="0.1"
-												aria-label="Širina papirja v cm"
-												bind:value={$map_settings.custom_w_cm}
-											/>
-											×
-											<input
-												class="input w-24"
-												type="number"
-												min="10"
-												max="100"
-												step="0.1"
-												aria-label="Višina papirja v cm"
-												bind:value={$map_settings.custom_h_cm}
-											/>
-										</div>
-										{#if !($map_settings.custom_w_cm >= 14 && $map_settings.custom_w_cm <= 100 && $map_settings.custom_h_cm >= 10 && $map_settings.custom_h_cm <= 100)}
-											<p class="text-error-500 text-sm">
-												Širina mora biti 14–100 cm, višina 10–100 cm.
-											</p>
-										{/if}
-									</div>
-								{:else}
-									<div>
-										<h4 class="h4">Postavitev karte</h4>
-										<div class="btn-group variant-soft">
-											<input
-												class="sr-only"
-												type="radio"
-												id="postavitev_l"
-												bind:group={$map_settings.postavitev}
-												value="l"
-											/>
-											<label
-												for="postavitev_l"
-												class="p-2"
-												class:variant-filled-primary={$map_settings.postavitev == 'l'}
-												><span class="sr-only">Ležeče</span><iconify-icon
-													icon="material-symbols:crop-landscape-outline-sharp"
-												></iconify-icon></label
-											>
-											<input
-												class="sr-only"
-												type="radio"
-												id="postavitev_p"
-												bind:group={$map_settings.postavitev}
-												value="p"
-											/>
-											<label
-												for="postavitev_p"
-												class="p-2"
-												class:variant-filled-primary={$map_settings.postavitev == 'p'}
-												><span class="sr-only">Pokončno</span><iconify-icon
-													icon="material-symbols:crop-portrait-outline-sharp"
-												></iconify-icon></label
-											>
-										</div>
-									</div>
-								{/if}
-
-								<div>
-									<label for="merilo"><h4 class="h4">Merilo</h4></label>
-									<div class="input-group input-group-divider grid-cols-[auto_1fr] w-48">
-										<div class="input-group-shim">1 :</div>
-										<input
-											id="merilo"
-											type="number"
-											min="1000"
-											max="100000"
-											step="1"
-											list="merila"
-											value={$map_settings.target_scale}
-											on:change={set_scale}
-										/>
-									</div>
-									<datalist id="merila">
-										{#each [5000, 10000, 15000, 20000, 25000, 50000] as m}<option value={m}
-											></option>{/each}
-									</datalist>
-									{#if scale_error}
-										<p class="text-error-500 text-sm">{scale_error}</p>
-									{/if}
-								</div>
-							</div>
-							<br />
-							<p class="lead">
-								Sredina karte<sub>WGS84</sub>: lat=<input
-									class="input inline-block w-auto"
-									type="number"
-									step="any"
-									aria-label="Zemljepisna širina sredine karte"
-									value={$map_settings.map_center_n}
-									on:change={(e) => set_center('map_center_n', e)}
-								/>
-								lon=<input
-									class="input inline-block w-auto"
-									type="number"
-									step="any"
-									aria-label="Zemljepisna dolžina sredine karte"
-									value={$map_settings.map_center_e}
-									on:change={(e) => set_center('map_center_e', e)}
-								/>
-							</p>
-							{#if $map_settings.map_e && $map_settings.map_n && $map_settings.map_s && $map_settings.map_w}
-								<p class="lead">
-									Trenutno območje<sub>D96/TM</sub>: e<sub>min</sub>={$map_settings.map_w} n<sub
-										>min</sub
-									>={$map_settings.map_s}, e<sub>max</sub>={$map_settings.map_e}, n<sub>max</sub
-									>={$map_settings.map_n}
-								</p>
-							{/if}
-						</svelte:fragment>
-					</AccordionItem>
+					<MapLayout />
 					<AccordionItem open>
 						<svelte:fragment slot="summary">
 							<h3 class="h3">
