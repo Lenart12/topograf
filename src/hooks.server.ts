@@ -1,10 +1,9 @@
 import { error, redirect, type Handle, type HandleServerError } from "@sveltejs/kit";
 import notFoundLimiter from "$lib/scan_protection";
 import { SESSION_COOKIE, session_ok } from "$lib/server/admin_auth";
-import { refresh_index } from "$lib/server/admin_index";
+import { start_index } from "$lib/server/admin_index";
 
-// The first scan of the map folders is slow on a cold disk, start it with the server
-refresh_index().catch((e) => console.error('Admin index', e));
+start_index().catch((e) => console.error('Admin index', e));
 
 export const handle: Handle = async ({ event, resolve }) => {
   if (await notFoundLimiter.isLimited(event)) {

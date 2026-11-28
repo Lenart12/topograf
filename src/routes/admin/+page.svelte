@@ -167,6 +167,6 @@
 				<dd class="text-right">{fmt_bytes(bytes)}</dd>
 			{/each}
 		</dl>
-		<p class="text-sm opacity-75">Osveženo {fmt_date(data.refreshed_at)}</p>
+		<p class="text-sm opacity-75">Zadnja obnova kazala: {fmt_date(data.rebuilt_at)}</p>
 	</section>
 </div>

@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { ProgressError } from '$lib/api/progress_tracker';
 import pLimit from 'p-limit';
+import { update_index } from '$lib/server/admin_index';
 
 function getPythonBin(venv_folder: string) {
   if (platform() === 'win32') {
@@ -25,7 +26,7 @@ if (!fs.existsSync(script_path)) {
 
 const concurrent_execution_limit = pLimit(parseInt(MAX_MAPPERS) || 2);
 
-export async function runCreateMapPy(request: Object, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
+export async function runCreateMapPy(request: { id: string }, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
   const with_limit = concurrent_execution_limit(() => new Promise((resolve, reject) => {
     on_message('Zagon obdelave');
     const child = spawn(python_bin, [script_path, '--emit-progress']);
@@ -64,7 +65,10 @@ export async function runCreateMapPy(request: Object, on_progress: (progress: nu
     });
   }))
   on_message('Čakanje na vrsto');
-  return with_limit;
+  // Not awaited, the response does not wait for the admin index
+  return with_limit.finally(() => {
+    update_index(request.id).catch((e) => console.error('Admin index update', e));
+  });
 }
 export const queue_stats = () => ({
   running: concurrent_execution_limit.activeCount,
