@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import BarChart from '$lib/admin/BarChart.svelte';
+	import Options from '$lib/admin/Options.svelte';
 	import {
 		count_by,
 		DAY,
@@ -21,12 +22,12 @@
 
 	export let data: PageData;
 
-	const PERIODS: [string, number][] = [
-		['Vse', 0],
-		['Zadnje leto', 365],
-		['90 dni', 90],
-		['30 dni', 30],
-		['7 dni', 7]
+	const PERIODS: [number, string][] = [
+		[0, 'Vse'],
+		[365, 'Zadnje leto'],
+		[90, '90 dni'],
+		[30, '30 dni'],
+		[7, '7 dni']
 	];
 	const CACHE_LABELS: Record<string, string> = {
 		maps: 'Karte',
@@ -37,13 +38,13 @@
 		uploads: 'Naložene datoteke',
 		errors: 'Napake'
 	};
-	let days = 0;
+	let days: number | string = 0;
 
 	const now = Date.now();
 	const all_maps = data.entries.filter(is_map);
 	const recent = (d: number) => all_maps.filter((e) => e.created >= now - d * DAY).length;
 
-	$: from = days ? now - days * DAY : (data.entries.at(-1)?.created ?? now);
+	$: from = days ? now - Number(days) * DAY : (data.entries.at(-1)?.created ?? now);
 	$: in_period = data.entries.filter((e) => e.created >= from);
 	$: maps = in_period.filter(is_map);
 	$: failed = in_period.filter(is_failed_map);
@@ -79,87 +80,93 @@
 	<title>Topograf - Administracija</title>
 </svelte:head>
 
-<main class="container mx-auto p-4 md:p-8 space-y-4">
-	<div class="flex flex-wrap items-center gap-2">
-		<h1 class="h2 mr-auto">Pregled</h1>
-		{#each PERIODS as [label, d]}
-			<button class="btn btn-sm {days === d ? 'variant-filled-primary' : 'variant-soft'}" on:click={() => (days = d)}>{label}</button>
-		{/each}
-	</div>
+<div class="space-y-1">
+	<h4 class="h4">Obdobje</h4>
+	<Options name="period" options={PERIODS} bind:value={days} />
+</div>
 
-	<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-		{#each tiles as [label, value, sub]}
-			<div class="card p-4">
-				<div class="text-sm opacity-70">{label}</div>
-				<div class="text-2xl font-semibold">{value}</div>
-				<div class="text-xs opacity-70">{sub}</div>
-			</div>
-		{/each}
-	</div>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+	{#each tiles as [label, value, sub]}
+		<section class="card variant-soft p-4">
+			<p class="font-bold">{label}</p>
+			<p class="h3">{value}</p>
+			<p class="text-sm opacity-75">{sub}</p>
+		</section>
+	{/each}
+</div>
 
-	<section class="card p-4 space-y-2">
-		<h2 class="h4">Karte {buckets.title}</h2>
-		<BarChart
-			labels={buckets.labels}
-			series={[
-				{ label: 'Ustvarjene', data: buckets.count(maps), color: 'series' },
-				{ label: 'Neuspešne', data: buckets.count(failed), color: 'critical' }
-			]}
-		/>
+<section class="card variant-soft p-4 space-y-2">
+	<h3 class="h3">Karte {buckets.title} <iconify-icon icon="mdi:chart-bar"></iconify-icon></h3>
+	<BarChart
+		labels={buckets.labels}
+		series={[
+			{ label: 'Ustvarjene', data: buckets.count(maps), color: 'series' },
+			{ label: 'Neuspešne', data: buckets.count(failed), color: 'critical' }
+		]}
+	/>
+</section>
+
+<div class="grid md:grid-cols-2 gap-4">
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Rasterski sloj <iconify-icon icon="mdi:layers-outline"></iconify-icon></h3>
+		<BarChart {...rasters} horizontal />
 	</section>
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Merilo <iconify-icon icon="mdi:ruler"></iconify-icon></h3>
+		<BarChart {...scales} horizontal />
+	</section>
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Format <iconify-icon icon="material-symbols:resize"></iconify-icon></h3>
+		<BarChart {...papers} horizontal />
+	</section>
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Uporaba možnosti <iconify-icon icon="mdi:tune-variant"></iconify-icon></h3>
+		<BarChart {...features} horizontal />
+	</section>
+</div>
 
-	<div class="grid md:grid-cols-2 gap-4">
-		<section class="card p-4 space-y-2">
-			<h2 class="h4">Rasterski sloj</h2>
-			<BarChart {...rasters} horizontal />
-		</section>
-		<section class="card p-4 space-y-2">
-			<h2 class="h4">Merilo</h2>
-			<BarChart {...scales} horizontal />
-		</section>
-		<section class="card p-4 space-y-2">
-			<h2 class="h4">Format</h2>
-			<BarChart {...papers} horizontal />
-		</section>
-		<section class="card p-4 space-y-2">
-			<h2 class="h4">Uporaba možnosti</h2>
-			<BarChart {...features} horizontal />
-		</section>
-	</div>
-
-	<div class="grid md:grid-cols-3 gap-4">
-		<section class="card p-4 space-y-2 md:col-span-2">
-			<h2 class="h4">Zadnje napake</h2>
-			{#if errors.length === 0}
-				<p class="opacity-70">V tem obdobju ni napak.</p>
-			{/if}
-			<div class="flex flex-wrap gap-2">
+<div class="grid md:grid-cols-3 gap-4">
+	<section class="card variant-soft p-4 space-y-2 md:col-span-2">
+		<h3 class="h3">Zadnje napake <iconify-icon icon="mdi:alert-circle-outline"></iconify-icon></h3>
+		{#if errors.length === 0}
+			<p>V tem obdobju ni napak.</p>
+		{:else}
+			<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 sm:gap-y-1">
 				{#each error_types as [type, count]}
-					<span class="badge variant-soft-error">{type}: {count}</span>
+					<dt class="font-bold">{type}</dt>
+					<dd class="mb-2 sm:mb-0">{count}</dd>
 				{/each}
+			</dl>
+			<div class="table-container">
+				<table class="table table-compact table-hover">
+					<thead>
+						<tr>
+							<th>Čas</th>
+							<th>Vrsta</th>
+							<th>Napaka</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each errors.slice(0, 15) as e}
+							<tr>
+								<td><a class="anchor whitespace-nowrap" href="/admin/maps/{e.id}">{fmt_date(e.created)}</a></td>
+								<td>{KIND_LABELS[e.kind] ?? e.kind}</td>
+								<td class="break-all">{e.error?.type}: {e.error?.message}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
 			</div>
-			<ul class="space-y-2">
-				{#each errors.slice(0, 15) as e}
-					<li>
-						<a class="anchor" href="/admin/maps/{e.id}">{fmt_date(e.created)}</a>
-						<span class="badge variant-soft">{KIND_LABELS[e.kind] ?? e.kind}</span>
-						<span class="opacity-70">{e.error?.type}:</span>
-						<span class="break-all">{e.error?.message}</span>
-					</li>
-				{/each}
-			</ul>
-		</section>
-		<section class="card p-4 space-y-2">
-			<h2 class="h4">Prostor</h2>
-			<table class="w-full">
-				{#each Object.entries(data.cache_bytes).sort((a, b) => b[1] - a[1]) as [dir, bytes]}
-					<tr>
-						<td>{CACHE_LABELS[dir] ?? dir}</td>
-						<td class="text-right tabular-nums">{fmt_bytes(bytes)}</td>
-					</tr>
-				{/each}
-			</table>
-			<p class="text-xs opacity-70">Osveženo {fmt_date(data.refreshed_at)}</p>
-		</section>
-	</div>
-</main>
+		{/if}
+	</section>
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Prostor <iconify-icon icon="mdi:harddisk"></iconify-icon></h3>
+		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+			{#each Object.entries(data.cache_bytes).sort((a, b) => b[1] - a[1]) as [dir, bytes]}
+				<dt class="font-bold">{CACHE_LABELS[dir] ?? dir}</dt>
+				<dd class="text-right">{fmt_bytes(bytes)}</dd>
+			{/each}
+		</dl>
+		<p class="text-sm opacity-75">Osveženo {fmt_date(data.refreshed_at)}</p>
+	</section>
+</div>

@@ -10,11 +10,12 @@
 	let className = 'h-[70vh]';
 	export { className as class };
 
-	const COLORS: Record<AdminMapEntry['status'], string> = {
-		ok: '#338ced',
-		expired: '#9c9c9c',
-		incomplete: '#9c9c9c',
-		error: '#dc3c3d'
+	// Theme colour tokens per status
+	const TOKENS: Record<AdminMapEntry['status'], string> = {
+		ok: '--color-primary-500',
+		expired: '--color-surface-500',
+		incomplete: '--color-surface-500',
+		error: '--color-error-500'
 	};
 
 	let container: HTMLDivElement;
@@ -46,12 +47,14 @@
 	function draw(..._deps: unknown[]) {
 		if (!layer) return;
 		layer.clearLayers();
+		const root = getComputedStyle(document.body); // Skeleton theme tokens are set on <body data-theme>
+		const color = (status: AdminMapEntry['status']) => `rgb(${root.getPropertyValue(TOKENS[status]).trim().split(' ').join(', ')})`;
 		// Oldest first, so the newest footprints are drawn on top
 		for (const e of [...entries].reverse()) {
 			if (!e.bbox) continue;
 			const [w, s, east, n] = e.bbox;
 			const polygon = L.polygon([to_latlng(w, s), to_latlng(east, s), to_latlng(east, n), to_latlng(w, n)], {
-				color: COLORS[e.status],
+				color: color(e.status),
 				weight: 1,
 				fillOpacity: 0.1
 			});

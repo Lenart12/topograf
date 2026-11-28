@@ -9,21 +9,30 @@
 	export let horizontal = false;
 	export let height = 260;
 
-	// Validated reference palette (dataviz skill), stepped separately for each mode
-	const THEMES = {
-		light: { series: '#257de0', critical: '#dc3c3d', text: '#666666', grid: '#e7e7e7', axis: '#c2c2c2' },
-		dark: { series: '#338ced', critical: '#dc3c3d', text: '#9c9c9c', grid: '#303030', axis: '#474747' }
-	};
-
 	let canvas: HTMLCanvasElement;
 	let chart: Chart<'bar'> | undefined;
-	let dark = true;
 	let observer: MutationObserver;
+
+	// Colours and font of the Skeleton theme, the text follows the light/dark mode
+	function theme() {
+		const root = getComputedStyle(document.body); // Skeleton theme tokens are set on <body data-theme>
+		const own = getComputedStyle(canvas);
+		const token = (name: string, alpha = 1) => `rgba(${root.getPropertyValue(name).trim().split(' ').join(', ')}, ${alpha})`;
+		return {
+			series: token('--color-primary-500'),
+			critical: token('--color-error-500'),
+			grid: token('--color-surface-500', 0.2),
+			axis: token('--color-surface-500', 0.6),
+			text: own.color,
+			font: own.fontFamily
+		};
+	}
 
 	function render(..._deps: unknown[]) {
 		if (!canvas) return;
 		chart?.destroy();
-		const t = THEMES[dark ? 'dark' : 'light'];
+		const t = theme();
+		Chart.defaults.font.family = t.font;
 		const value_axis = { beginAtZero: true, stacked: true, ticks: { color: t.text, precision: 0 }, grid: { color: t.grid }, border: { color: t.axis } };
 		const label_axis = { stacked: true, ticks: { color: t.text }, grid: { display: false }, border: { color: t.axis } };
 		chart = new Chart(canvas, {
@@ -54,13 +63,8 @@
 
 	onMount(() => {
 		// Skeleton's light switch toggles the dark class on <html>
-		const update = () => {
-			dark = document.documentElement.classList.contains('dark');
-			render();
-		};
-		observer = new MutationObserver(update);
+		observer = new MutationObserver(() => render());
 		observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-		update();
 	});
 	onDestroy(() => {
 		observer?.disconnect();

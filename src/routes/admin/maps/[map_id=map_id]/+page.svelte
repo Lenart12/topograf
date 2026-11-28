@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import FootprintMap from '$lib/admin/FootprintMap.svelte';
 	import {
 		fmt_bytes,
@@ -37,95 +38,107 @@
 		['Opomba', e.note],
 		['Velikost', fmt_bytes(e.bytes)]
 	].filter(([, v]) => v);
+	const details = [
+		['Sled napake', 'mdi:bug-outline', traceback],
+		['Zahteva ob napaki', 'mdi:code-json', data.error_json && pretty(data.error_json)],
+		['conf.json', 'mdi:code-json', data.conf && pretty(data.conf)]
+	].filter(([, , text]) => text);
 </script>
 
 <svelte:head>
 	<title>Topograf - {e.title || e.id}</title>
 </svelte:head>
 
-<main class="container mx-auto p-4 md:p-8 space-y-4">
-	<div class="card p-4 md:p-8 space-y-4">
-		<h1 class="h2 break-words">{e.title || '(brez naslova)'}</h1>
-		<div class="flex flex-wrap gap-2">
-			{#if data.conf}
-				<a class="btn variant-filled-primary" href="/maps/{e.id}" target="_blank">
-					Javna stran <iconify-icon icon="mdi:open-in-new"></iconify-icon>
-				</a>
-			{/if}
-			{#if e.status === 'ok'}
-				<a class="btn variant-soft" href="/maps/{e.id}/map.pdf" target="_blank">
-					PDF <iconify-icon icon="mdi:file-pdf-box"></iconify-icon>
-				</a>
-			{/if}
-			{#if e.cp_report && e.status === 'ok'}
-				<a class="btn variant-soft" href="/maps/{e.id}/cp_report.pdf" target="_blank">
-					Poročilo KT <iconify-icon icon="mdi:file-document-outline"></iconify-icon>
-				</a>
-			{/if}
-		</div>
+<h2 class="h2 break-words">{e.title || '(brez naslova)'}</h2>
 
-		{#if e.error}
-			<section class="card variant-soft-error p-4 space-y-1">
-				<h2 class="h4">{e.error.type || 'Napaka'}</h2>
-				<p class="break-words">{e.error.message}</p>
-				<p class="text-sm opacity-70">{e.error.time}</p>
-			</section>
-		{/if}
+<div class="flex flex-wrap gap-2">
+	{#if data.conf}
+		<a class="btn variant-filled-primary" href="/maps/{e.id}" target="_blank"
+			>Javna stran <iconify-icon icon="mdi:open-in-new"></iconify-icon></a
+		>
+	{/if}
+	{#if e.status === 'ok'}
+		<a class="btn variant-soft" href="/maps/{e.id}/map.pdf" target="_blank"
+			>Karta <iconify-icon icon="mdi:file-pdf-box"></iconify-icon></a
+		>
+	{/if}
+	{#if e.cp_report && e.status === 'ok'}
+		<a class="btn variant-soft" href="/maps/{e.id}/cp_report.pdf" target="_blank"
+			>Poročilo KT <iconify-icon icon="mdi:file-document-outline"></iconify-icon></a
+		>
+	{/if}
+</div>
 
-		<div class="grid lg:grid-cols-2 gap-4">
-			<table class="table table-compact">
+{#if e.error}
+	<section class="card variant-soft-error p-4 space-y-2">
+		<h3 class="h3">{e.error.type || 'Napaka'} <iconify-icon icon="mdi:alert-circle-outline"></iconify-icon></h3>
+		<p class="break-words">{e.error.message}</p>
+		<p class="text-sm">{e.error.time}</p>
+	</section>
+{/if}
+
+<div class="grid lg:grid-cols-2 gap-4">
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Podatki <iconify-icon icon="mdi:information-outline"></iconify-icon></h3>
+		<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 sm:gap-y-1">
+			{#each properties as [label, value]}
+				<dt class="font-bold">{label}</dt>
+				<dd class="mb-2 sm:mb-0 break-words">{value}</dd>
+			{/each}
+		</dl>
+	</section>
+	{#if e.bbox}
+		<section class="card variant-soft p-4 space-y-2 flex flex-col">
+			<h3 class="h3">Območje <iconify-icon icon="mdi:map-outline"></iconify-icon></h3>
+			<FootprintMap entries={[e]} popups={false} class="h-80 grow" />
+		</section>
+	{/if}
+</div>
+
+{#if data.files.some((f) => f.name === 'thumbnail.webp')}
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Predogled <iconify-icon icon="mdi:image-outline"></iconify-icon></h3>
+		<img class="w-full" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" />
+	</section>
+{/if}
+
+{#if data.files.length}
+	<section class="card variant-soft p-4 space-y-2">
+		<h3 class="h3">Datoteke <iconify-icon icon="mdi:folder-outline"></iconify-icon></h3>
+		<div class="table-container">
+			<table class="table table-compact table-hover">
+				<thead>
+					<tr>
+						<th>Ime</th>
+						<th class="text-right">Velikost</th>
+						<th class="text-right">Spremenjena</th>
+					</tr>
+				</thead>
 				<tbody>
-					{#each properties as [name, value]}
+					{#each data.files as f}
 						<tr>
-							<th class="w-40">{name}</th>
-							<td class="break-all">{value}</td>
+							<td><a class="anchor" href="/maps/{e.id}/{f.name}" target="_blank">{f.name}</a></td>
+							<td class="text-right">{fmt_bytes(f.bytes)}</td>
+							<td class="text-right">{fmt_date(f.modified)}</td>
 						</tr>
 					{/each}
 				</tbody>
 			</table>
-			{#if e.bbox}
-				<FootprintMap entries={[e]} popups={false} class="h-80 lg:h-full min-h-80" />
-			{/if}
 		</div>
+	</section>
+{/if}
 
-		{#if data.files.some((f) => f.name === 'thumbnail.webp')}
-			<img src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte" class="max-h-[60vh] mx-auto" />
-		{/if}
-
-		{#if data.files.length}
-			<section class="space-y-2">
-				<h2 class="h4">Datoteke</h2>
-				<table class="table table-compact">
-					<tbody>
-						{#each data.files as f}
-							<tr>
-								<td><a class="anchor" href="/maps/{e.id}/{f.name}" target="_blank">{f.name}</a></td>
-								<td class="text-right tabular-nums">{fmt_bytes(f.bytes)}</td>
-								<td class="text-right">{fmt_date(f.modified)}</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</section>
-		{/if}
-
-		{#if traceback}
-			<details>
-				<summary class="cursor-pointer h4">Sled napake</summary>
-				<pre class="pre text-xs whitespace-pre-wrap">{traceback}</pre>
-			</details>
-		{/if}
-		{#if data.error_json}
-			<details>
-				<summary class="cursor-pointer h4">Zahteva ob napaki</summary>
-				<pre class="pre text-xs whitespace-pre-wrap">{pretty(data.error_json)}</pre>
-			</details>
-		{/if}
-		{#if data.conf}
-			<details>
-				<summary class="cursor-pointer h4">conf.json</summary>
-				<pre class="pre text-xs whitespace-pre-wrap">{pretty(data.conf)}</pre>
-			</details>
-		{/if}
-	</div>
-</main>
+{#if details.length}
+	<Accordion regionControl="variant-soft" regionPanel="variant-soft">
+		{#each details as [title, icon, text]}
+			<AccordionItem>
+				<svelte:fragment slot="summary">
+					<h3 class="h3">{title} <iconify-icon {icon}></iconify-icon></h3>
+				</svelte:fragment>
+				<svelte:fragment slot="content">
+					<pre class="pre text-xs whitespace-pre-wrap break-all">{text}</pre>
+				</svelte:fragment>
+			</AccordionItem>
+		{/each}
+	</Accordion>
+{/if}
