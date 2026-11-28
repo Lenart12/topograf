@@ -2,7 +2,7 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { RateLimiter } from "sveltekit-rate-limiter/server";
 
 const notFoundLimiter = new RateLimiter({
-  IP: [5, '5m'] // 5 requests per minute per IP
+  IP: [5, '5m'] // 5 not-found responses per 5 minutes per IP, then every request is refused until the window passes
 })
 
 
