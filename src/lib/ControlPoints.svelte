@@ -10,7 +10,7 @@
 	import {
 		control_points,
 		cp_settings,
-		add_cp,
+		import_cps,
 		swap_cp,
 		remove_cp,
 		clear_cps,
@@ -48,28 +48,13 @@
 			return;
 		}
 
-		clear_cps();
 		if (json.bounds) {
 			// Centre the area on the imported one, its size follows the current paper and scale
 			const [w, s, e, n] = json.bounds;
 			const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (s + n) / 2]);
 			$map_settings = { ...$map_settings, map_center_n: lat, map_center_e: lon };
 		}
-
-		const s = $cp_settings;
-		$cp_settings = {
-			...s,
-			size: json.cp_size !== undefined ? json.cp_size * 1000 : s.size,
-			name_shadow: json.cp_name_shadow ?? s.name_shadow,
-			center_dot: json.cp_center_dot ?? s.center_dot,
-			line_start_offset:
-				json.cp_line_start_offset !== undefined
-					? json.cp_line_start_offset * 1000
-					: s.line_start_offset,
-			font: json.cp_font ?? s.font,
-			report: json.cp_report ?? s.report
-		};
-		for (const cp of json.cps) add_cp(cp);
+		import_cps(json);
 
 		if (json.bounds) {
 			await tick();

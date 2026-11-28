@@ -66,6 +66,23 @@ export function clear_cps() {
 	control_points.set([]);
 }
 
+// Replaces the points and their settings with the ones from a control points JSON or a map's conf.json
+export function import_cps(json: ControlPointsConfig) {
+	clear_cps();
+	const s = get(cp_settings);
+	cp_settings.set({
+		...s,
+		size: json.cp_size !== undefined ? json.cp_size * 1000 : s.size,
+		name_shadow: json.cp_name_shadow ?? s.name_shadow,
+		center_dot: json.cp_center_dot ?? s.center_dot,
+		line_start_offset:
+			json.cp_line_start_offset !== undefined ? json.cp_line_start_offset * 1000 : s.line_start_offset,
+		font: json.cp_font ?? s.font,
+		report: json.cp_report ?? s.report
+	});
+	for (const cp of json.cps) add_cp(cp);
+}
+
 export function control_points_json(bounds?: [number, number, number, number]): string {
 	const s = get(cp_settings);
 	const cp_json: ControlPointsConfig = {

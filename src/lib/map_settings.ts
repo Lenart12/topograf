@@ -2,7 +2,7 @@ import { derived, writable } from 'svelte/store';
 import type { BoxCorner, CreateMapBaseRequest, Layout, RasterType } from './api/dto';
 
 // Paper long and short side in metres
-const PAPER = { a5: [0.21, 0.148], a4: [0.297, 0.21], a3: [0.42, 0.297] };
+export const PAPER = { a5: [0.21, 0.148], a4: [0.297, 0.21], a3: [0.42, 0.297] };
 
 export const map_settings = writable({
   velikost: 'a4' as 'a5' | 'a4' | 'a3' | 'custom',

@@ -4,6 +4,7 @@
 	import { FormatMapReambulationRequest } from '$lib/api/dto';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import { base_request, gurs_res, GURS_MAX_DETAIL_RES } from '$lib/map_settings';
+	import { show_files } from '$lib';
 
 	export let reambulation_layers: FileList;
 
@@ -136,6 +137,7 @@
 					accept="image/png,.pgw"
 					multiple
 					bind:files={reambulation_layers}
+					use:show_files={reambulation_layers}
 				/>
 			</div>
 		</div>

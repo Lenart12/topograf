@@ -213,6 +213,9 @@
 							></button
 						>
 					{/if}
+					<a class="btn variant-soft" href="/?from={c.id}"
+						>Uredi karto <iconify-icon icon="mdi:pencil"></iconify-icon></a
+					>
 					<a class="btn variant-soft" href="/"
 						>Ustvari novo karto <iconify-icon icon="mdi:map-plus"></iconify-icon></a
 					>

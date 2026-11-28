@@ -3,7 +3,8 @@
 	import { map_settings } from '$lib/map_settings';
 
 	// Applied on release, so dragging does not request a preview for every step
-	let pas_mix = $map_settings.pas_mix;
+	let pas_mix: number;
+	$: pas_mix = $map_settings.pas_mix; // Also when set from code, e.g. editing an existing map
 
 	$: raster_managed_epsg = $map_settings.raster_type === 'dtk25';
 </script>

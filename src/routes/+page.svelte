@@ -1,13 +1,16 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { onMount } from 'svelte';
+	import proj4 from '$lib/proj';
+	import { show_files } from '$lib';
 	import { debounce } from 'ts-debounce';
 	import CoordSelector from '$lib/CoordSelector.svelte';
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
-	import { control_points } from '$lib/control_points';
+	import { control_points, import_cps } from '$lib/control_points';
 	import type { PageData } from './$types';
-	import { map_settings, base_request, grid_margin_m } from '$lib/map_settings';
+	import { map_settings, base_request, grid_margin_m, PAPER } from '$lib/map_settings';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
@@ -48,6 +51,49 @@
 		naslov2 = 'Karta za orientacijo';
 	}, 500);
 	$: set_title($map_settings.map_center_n, $map_settings.map_center_e);
+
+	// Editing a map (?from=<id>) starts from all of its settings and uploads
+	onMount(async () => {
+		const p = data.prefill;
+		if (!p) return;
+		const [w, h] = [p.map_size_w_m, p.map_size_h_m];
+		const paper = (Object.keys(PAPER) as (keyof typeof PAPER)[]).find(
+			(k) => PAPER[k][0] === Math.max(w, h) && PAPER[k][1] === Math.min(w, h)
+		);
+		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(p.map_w + p.map_e) / 2, (p.map_s + p.map_n) / 2]);
+		$map_settings = {
+			...$map_settings,
+			velikost: paper ?? 'custom',
+			postavitev: w >= h ? 'l' : 'p',
+			custom_w_cm: Math.round(w * 1000) / 10,
+			custom_h_cm: Math.round(h * 1000) / 10,
+			target_scale: p.target_scale,
+			map_center_n: lat,
+			map_center_e: lon,
+			raster_type: p.raster_type,
+			zoom_adjust: p.zoom_adjust,
+			pas_mix_on: p.pas_mix > 0,
+			pas_mix: p.pas_mix || 100,
+			epsg: p.epsg,
+			edge_wgs84: p.edge_wgs84,
+			layout: p.layout,
+			box_corner: p.box_corner
+		};
+		title_edited = true; // Moving the centre must not replace the titles with a suggestion
+		naslov1 = p.naslov1;
+		naslov2 = p.naslov2;
+		dodatno = p.dodatno;
+		import_cps(p.control_points);
+
+		const files: Record<string, DataTransfer> = {};
+		for (const { key, url, name } of p.inputs) {
+			const blob = await (await fetch(url)).blob();
+			(files[key] ??= new DataTransfer()).items.add(new File([blob], name));
+		}
+		if (files.slikal) slikal = files.slikal.files;
+		if (files.slikad) slikad = files.slikad.files;
+		if (files.reambulation_layers) reambulation_layers = files.reambulation_layers.files;
+	});
 
 	let ask_before_moving: boolean;
 	let preview_correct: boolean = false;
@@ -97,6 +143,22 @@
 
 			<div class="px-4 mt-4">
 				<Instructions />
+				{#if data.prefill}
+					<div class="variant-soft-primary p-4 mt-2 rounded-container-token">
+						<p>
+							Nastavitve so prevzete s <a class="anchor" href="/maps/{data.prefill.id}">karte</a>.
+							Ob spremembah se ustvari nova karta, obstoječa ostane.
+						</p>
+					</div>
+					{#if data.prefill.lost.length}
+						<div class="variant-soft-warning p-4 mt-2 rounded-container-token">
+							<p>
+								<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+								Ni več shranjeno, naloži znova: {data.prefill.lost.join(', ')}.
+							</p>
+						</div>
+					{/if}
+				{/if}
 				<div class="mt-2">
 					<CoordSelector
 						bind:map_center_e={$map_settings.map_center_e}
@@ -197,6 +259,7 @@
 									type="file"
 									accept="image/png, image/jpeg"
 									bind:files={slikal}
+									use:show_files={slikal}
 								/>
 							</div>
 
@@ -208,6 +271,7 @@
 									type="file"
 									accept="image/png, image/jpeg"
 									bind:files={slikad}
+									use:show_files={slikad}
 								/>
 							</div>
 						</svelte:fragment>
