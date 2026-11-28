@@ -149,11 +149,13 @@
 					<h4 class="h4">Ustvarjena karta</h4>
 					<p>
 						Na strani karte jo preneseš kot PDF, pripravljen za tisk v izbrani velikosti (tiskaj v
-						merilu 100 %, brez prilagajanja strani). Tam so tudi poročilo kontrolnih točk (če ga ob
-						ustvarjanju nisi vklopil, ga lahko ustvariš tam), povzetek nastavitev in povezava, ki jo
-						lahko deliš. PDF karte hranimo 6 mesecev, nato ostanejo le nastavitve in predogled.
-						Karto lahko takrat na isti povezavi ustvariš znova, a bo narejena iz trenutnih podatkov
-						in se lahko nekoliko razlikuje, zato si PDF raje shrani.
+						merilu 100 %, brez prilagajanja strani). PDF je georeferenciran, zato ga lahko odpreš v
+						QGIS ali v GPS aplikaciji na telefonu in na njem vidiš svoj položaj. Tam so tudi
+						poročilo kontrolnih točk (če ga ob ustvarjanju nisi vklopil, ga lahko ustvariš tam),
+						povzetek nastavitev in povezava, ki jo lahko deliš. PDF karte hranimo 6 mesecev, nato
+						ostanejo le nastavitve in predogled. Karto lahko takrat na isti povezavi ustvariš znova,
+						a bo narejena iz trenutnih podatkov in se lahko nekoliko razlikuje, zato si PDF raje
+						shrani.
 					</p>
 				</div>
 

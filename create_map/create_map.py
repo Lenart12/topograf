@@ -9,7 +9,10 @@ import sys
 import tempfile
 import traceback
 import img2pdf
+import io
+import pikepdf
 import pyproj
+import pyproj.enums
 import rasterio.plot
 import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
@@ -632,6 +635,39 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas
 
     return grid_img
 
+def georeference_pdf(pdf_bytes, map_px, grid_rect, bounds):
+    """ISO 32000 geospatial viewport over the map frame (grid_rect in map pixels, bounds in D96/TM), so QGIS and GPS
+    apps place the printed map"""
+    pdf = pikepdf.open(io.BytesIO(pdf_bytes))
+    page = pdf.pages[0]
+    page_w, page_h = float(page.mediabox[2]), float(page.mediabox[3])
+    scale = page_w / map_px[0]
+    x0, y0, x1, y1 = grid_rect
+    crs = pyproj.CRS.from_epsg(3794)
+    to_geo = pyproj.Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True)
+    w, s, e, n = bounds
+    # Unit square corners of the viewport (bottom-left, top-left, top-right, bottom-right) and their lat, lon
+    corners = [(w, s), (w, n), (e, n), (e, s)]
+    gpts = [v for x, y in corners for v in to_geo.transform(x, y)[::-1]]
+    unit = [0, 0, 0, 1, 1, 1, 1, 0]
+    page.VP = pikepdf.Array([pikepdf.Dictionary(
+        Type=pikepdf.Name.Viewport,
+        Name=pikepdf.String('Karta'),
+        BBox=[float(v) for v in (x0 * scale, page_h - y1 * scale, x1 * scale, page_h - y0 * scale)],
+        Measure=pikepdf.Dictionary(
+            Type=pikepdf.Name.Measure,
+            Subtype=pikepdf.Name.GEO,
+            Bounds=unit,
+            GCS=pikepdf.Dictionary(Type=pikepdf.Name.PROJCS, EPSG=3794, WKT=pikepdf.String(crs.to_wkt(pyproj.enums.WktVersion.WKT1_GDAL))),
+            GPTS=gpts,
+            LPTS=unit,
+            PDU=[pikepdf.Name.M, pikepdf.Name.SQM, pikepdf.Name.DEG],
+        ),
+    )])
+    out = io.BytesIO()
+    pdf.save(out)
+    return out.getvalue()
+
 def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # Temp folder
     output_file = os.path.join(get_cache_dir(f'maps/{r.id}'), 'map.pdf')
@@ -673,12 +709,12 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # After the control points, the markings box covers the course under it
     pt.msg('Risanje oznak')
     info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
+    gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
+    grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
     if r.layout == 'footer':
         footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
         draw_footer(map_img, footer_bbox, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.7, 0.8))
     else:
-        gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
-        grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
         draw_markings_box(map_img, grid_rect, r.box_corner, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale)
 
     logger.info(f'Saving map to: {output_file}')
@@ -698,14 +734,16 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         pt.step(0.95)
         tf.seek(0)
         pt.msg('Shranjevanje karte')
-        write_atomic(output_file, lambda f: f.write(img2pdf.convert(
-                tf,
-                layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
-                title=r.naslov1,
-                subject=r.naslov2,
-                author=PDF_AUTHOR,
-                producer=f'Topograf {r.id}'
-            )))
+        pdf_bytes = img2pdf.convert(
+            tf,
+            layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
+            title=r.naslov1,
+            subject=r.naslov2,
+            author=PDF_AUTHOR,
+            producer=f'Topograf {r.id}'
+        )
+        pdf_bytes = georeference_pdf(pdf_bytes, map_img.size, grid_rect, (r.map_w, r.map_s, r.map_e, r.map_n))
+        write_atomic(output_file, lambda f: f.write(pdf_bytes))
     
     # Keep the logos with the map, so it can be regenerated after it expires (the reambulation layers were kept
     # while drawing). The footer draws logos at most ~300 px, 512 px keeps regenerated maps the same. Lossless WebP.
