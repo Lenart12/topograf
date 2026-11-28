@@ -55,8 +55,8 @@
 			const [w, s, east, n] = e.bbox;
 			const polygon = L.polygon([to_latlng(w, s), to_latlng(east, s), to_latlng(east, n), to_latlng(w, n)], {
 				color: color(e.status),
-				weight: 1,
-				fillOpacity: 0.1
+				weight: 2,
+				fillOpacity: 0.25
 			});
 			if (popups) polygon.bindPopup(() => popup(e));
 			layer.addLayer(polygon);
