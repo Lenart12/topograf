@@ -109,12 +109,12 @@
 				{/each}
 			</div>
 		</div>
-		<div class="space-y-1">
+		<div class="space-y-1 w-full sm:w-auto">
 			<h4 class="h4">Od – do</h4>
 			<div class="flex items-center gap-2">
-				<input class="input w-auto p-2" type="date" aria-label="Od" bind:value={from} />
+				<input class="input p-2 min-w-0 flex-1" type="date" aria-label="Od" bind:value={from} />
 				<span>–</span>
-				<input class="input w-auto p-2" type="date" aria-label="Do" bind:value={to} />
+				<input class="input p-2 min-w-0 flex-1" type="date" aria-label="Do" bind:value={to} />
 			</div>
 		</div>
 		<div class="space-y-1">
@@ -156,7 +156,7 @@
 		<p class="text-sm opacity-75">Ustvarjene v barvi teme, potekle in nedokončane sive, napake rdeče.</p>
 	</section>
 {:else}
-	<div class="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
 		{#each filtered.slice(0, shown) as e (e.id)}
 			<section class="card variant-soft overflow-hidden flex flex-col">
 				<a href="/admin/maps/{e.id}" class="aspect-[4/3] flex items-center justify-center">

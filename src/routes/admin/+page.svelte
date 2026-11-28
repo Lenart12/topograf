@@ -106,7 +106,7 @@
 	/>
 </section>
 
-<div class="grid md:grid-cols-2 gap-4">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 	<section class="card variant-soft p-4 space-y-2">
 		<h3 class="h3">Rasterski sloj <iconify-icon icon="mdi:layers-outline"></iconify-icon></h3>
 		<BarChart {...rasters} horizontal />
@@ -125,7 +125,7 @@
 	</section>
 </div>
 
-<div class="grid md:grid-cols-3 gap-4">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
 	<section class="card variant-soft p-4 space-y-2 md:col-span-2">
 		<h3 class="h3">Zadnje napake <iconify-icon icon="mdi:alert-circle-outline"></iconify-icon></h3>
 		{#if errors.length === 0}
@@ -142,7 +142,7 @@
 					<thead>
 						<tr>
 							<th>Čas</th>
-							<th>Vrsta</th>
+							<th class="hidden sm:table-cell">Vrsta</th>
 							<th>Napaka</th>
 						</tr>
 					</thead>
@@ -150,8 +150,8 @@
 						{#each errors.slice(0, 15) as e}
 							<tr>
 								<td><a class="anchor whitespace-nowrap" href="/admin/maps/{e.id}">{fmt_date(e.created)}</a></td>
-								<td>{KIND_LABELS[e.kind] ?? e.kind}</td>
-								<td class="break-all">{e.error?.type}: {e.error?.message}</td>
+								<td class="hidden sm:table-cell">{KIND_LABELS[e.kind] ?? e.kind}</td>
+								<td class="break-all !whitespace-normal">{e.error?.type}: {e.error?.message}</td>
 							</tr>
 						{/each}
 					</tbody>

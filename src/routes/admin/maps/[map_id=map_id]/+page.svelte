@@ -77,7 +77,7 @@
 	</section>
 {/if}
 
-<div class="grid lg:grid-cols-2 gap-4">
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
 	<section class="card variant-soft p-4 space-y-2">
 		<h3 class="h3">Podatki <iconify-icon icon="mdi:information-outline"></iconify-icon></h3>
 		<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 sm:gap-y-1">
@@ -111,7 +111,7 @@
 					<tr>
 						<th>Ime</th>
 						<th class="text-right">Velikost</th>
-						<th class="text-right">Spremenjena</th>
+						<th class="text-right hidden sm:table-cell">Spremenjena</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -119,7 +119,7 @@
 						<tr>
 							<td><a class="anchor" href="/maps/{e.id}/{f.name}" target="_blank">{f.name}</a></td>
 							<td class="text-right">{fmt_bytes(f.bytes)}</td>
-							<td class="text-right">{fmt_date(f.modified)}</td>
+							<td class="text-right hidden sm:table-cell">{fmt_date(f.modified)}</td>
 						</tr>
 					{/each}
 				</tbody>
