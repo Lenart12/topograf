@@ -211,23 +211,28 @@
 					</dl>
 				</section>
 
-				<section class="card variant-soft p-4 space-y-2">
-					<h3 class="h3">Predogled <iconify-icon icon="mdi:file-pdf-box"></iconify-icon></h3>
-					{#if !data.expired}
-						<object
-							bind:this={pdf_viewer}
-							width="100%"
-							height="600"
-							type="application/pdf"
-							title="{target_filename}.pdf"
-							data="{c.id}/map.pdf"
-						>
-							<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
-						</object>
-					{:else if data.thumbnail_exists}
-						<img class="w-full" src="{c.id}/thumbnail.webp" alt="Predogled karte {naslov}" />
-					{/if}
-				</section>
+				{#if !data.expired || data.thumbnail_exists}
+					<section class="card variant-soft p-4 space-y-2">
+						<h3 class="h3">
+							Predogled <iconify-icon icon={data.expired ? 'mdi:image-outline' : 'mdi:file-pdf-box'}
+							></iconify-icon>
+						</h3>
+						{#if !data.expired}
+							<object
+								bind:this={pdf_viewer}
+								width="100%"
+								height="600"
+								type="application/pdf"
+								title="{target_filename}.pdf"
+								data="{c.id}/map.pdf"
+							>
+								<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
+							</object>
+						{:else}
+							<img class="w-full" src="{c.id}/thumbnail.webp" alt="Predogled karte {naslov}" />
+						{/if}
+					</section>
+				{/if}
 
 				{#if cp_count}
 					<section class="card variant-soft p-4 space-y-2">
