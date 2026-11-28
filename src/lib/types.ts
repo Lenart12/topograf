@@ -30,3 +30,27 @@ export type CreatedMapConf = {
 export type GetMapOptions = (L: typeof import('leaflet')) => MapOptions;
 
 export type { ControlPoint } from './control_points';
+
+// One map or failed request in the admin index
+export type AdminMapEntry = {
+  id: string;
+  created: number; // ms since epoch
+  kind: string; // request type: create_map, map_preview or map_reambulation
+  status: 'ok' | 'expired' | 'incomplete' | 'error';
+  title: string;
+  note: string;
+  bbox?: [number, number, number, number]; // D96/TM w, s, e, n
+  raster: string;
+  scale: number;
+  size_w_m: number;
+  size_h_m: number;
+  cps: number;
+  cp_report: boolean;
+  reambulation: number;
+  pas_mix: number;
+  mag_north: boolean;
+  images: boolean;
+  full_page: boolean;
+  bytes: number;
+  error?: { type: string; message: string; time: string };
+};

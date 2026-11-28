@@ -66,3 +66,8 @@ export async function runCreateMapPy(request: Object, on_progress: (progress: nu
   on_message('Čakanje na vrsto');
   return with_limit;
 }
+export const queue_stats = () => ({
+  running: concurrent_execution_limit.activeCount,
+  waiting: concurrent_execution_limit.pendingCount,
+  limit: concurrent_execution_limit.concurrency
+});
