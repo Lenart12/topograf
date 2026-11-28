@@ -637,17 +637,17 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas
 
     return grid_img
 
-def mag_north_angle(e, n, when: datetime.date):
-    """Magnetic north in degrees clockwise from D96/TM grid north (the map frame) at a point, WMM declination minus
-    the meridian convergence"""
+def mag_declination(e, n, when: datetime.date):
+    """WMM declination (from true north) and magnetic north from D96/TM grid north (the map frame), both in degrees
+    clockwise, at a point. pyproj's convergence is the negative of true north from grid north."""
     lon, lat = pyproj.Transformer.from_crs('EPSG:3794', 'EPSG:4326', always_xy=True).transform(e, n)
     declination = GeoMag().calculate(lat, lon, 0, when.year + (when.timetuple().tm_yday - 1) / 365).d
-    return declination + pyproj.Proj('EPSG:3794').get_factors(lon, lat).meridian_convergence
+    return declination, declination + pyproj.Proj('EPSG:3794').get_factors(lon, lat).meridian_convergence
 
-def draw_mag_north(grid_img, bounds):
-    """ISOM 601 magnetic north lines in blue on the map raster (bounds in D96/TM), 30 mm apart and 2 px wide.
-    Anti-aliased by each row's coverage of the pixels the line crosses, exact enough for nearly vertical lines."""
-    angle = math.radians(mag_north_angle((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, datetime.date.today()))
+def draw_mag_north(grid_img, grid_angle):
+    """ISOM 601 magnetic north lines in blue on the map raster at grid_angle degrees from the frame, 30 mm apart and
+    2 px wide. Anti-aliased by each row's coverage of the pixels the line crosses, exact enough for nearly vertical lines."""
+    angle = math.radians(grid_angle)
     w, h = grid_img.size
     spacing = 0.03 * TARGET_DPI / 0.0254 / math.cos(angle) # Along a row
     half = 1 / math.cos(angle) # Half the width along a row
@@ -728,7 +728,8 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
     if r.mag_north:
-        draw_mag_north(grid_img, (r.map_w, r.map_s, r.map_e, r.map_n))
+        declination, grid_angle = mag_declination((r.map_w + r.map_e) / 2, (r.map_s + r.map_n) / 2, datetime.date.today())
+        draw_mag_north(grid_img, grid_angle)
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
@@ -741,6 +742,9 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # After the control points, the markings box covers the course under it
     pt.msg('Risanje oznak')
     info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
+    if r.mag_north:
+        degrees = f'{abs(declination):.1f}'.replace('.', ',')
+        info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
     gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
     grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
     if r.layout == 'footer':
