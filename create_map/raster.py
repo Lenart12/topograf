@@ -137,7 +137,8 @@ def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds
         if '404' in str(e):
             raise ProgressError(f'Rasterski strežnik ne more pokriti željenega območja') from e
         
-        raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika: {e}') from e
+        logger.error(f'Raster tile request failed. - ({e})')
+        raise ProgressError('Napaka pri pridobivanju podatkov iz strežnika') from e
     except Exception as e:
         raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika') from e
 
@@ -251,6 +252,8 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
                 'TILEMATRIXSET': GURS_MATRIX_SET, 'TILEMATRIX': f'{GURS_MATRIX_SET}:{level}',
                 'TILEROW': row, 'TILECOL': col,
             })
+            if response.status_code == 400: # Tile outside the GURS grid, left white
+                return None
             response.raise_for_status()
             if not response.headers.get('Content-Type', '').startswith('image/'):
                 raise ProgressError('Strežnik GURS ni vrnil slike')
@@ -263,10 +266,12 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
     try:
         with ThreadPoolExecutor(8) as ex:
             for i, ((row, col), img) in enumerate(zip(tiles, ex.map(fetch, tiles))):
-                mosaic.paste(img, ((col - col0) * GURS_TILE_PX, (row - row0) * GURS_TILE_PX))
+                if img:
+                    mosaic.paste(img, ((col - col0) * GURS_TILE_PX, (row - row0) * GURS_TILE_PX))
                 pt.step(0.9 * (i + 1) / len(tiles))
     except requests.RequestException as e:
-        raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika GURS: {e}') from e
+        logger.error(f'GURS tile request failed. - ({e})')
+        raise ProgressError('Napaka pri pridobivanju podatkov iz strežnika GURS') from e
 
     # Crop to the bounds; rounding is at most half a source pixel
     left = (west - (x0 + col0 * tile_m)) / res
