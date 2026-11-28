@@ -64,13 +64,13 @@
 	<div
 		class="flex flex-col items-center gap-3 text-center"
 		class:card={created_map_id || create_error}
-		class:variant-soft={(created_map_id || create_error) && !stale}
-		class:variant-soft-warning={stale}
+		class:variant-soft={created_map_id && !stale && !create_error}
+		class:variant-soft-warning={stale || create_error}
 		class:p-4={created_map_id || create_error}
 	>
 		{#if create_error}
 			<p>
-				<iconify-icon class="align-middle" icon="material-symbols:error"></iconify-icon>
+				<iconify-icon class="align-middle" icon="material-symbols:warning-outline"></iconify-icon>
 				Ups, prišlo je do napake: {create_error}
 			</p>
 		{:else if stale}

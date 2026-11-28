@@ -361,8 +361,11 @@
 				<RequestProgressBar request_type="map_preview" bind:progress_id={map_preview_progress_id} />
 			</div>
 		{:catch error}
-			<div class="variant-filled-error text-center">
-				<p>Ups, prišlo je do napake.</p>
+			<div class="variant-soft-warning p-4 rounded-container-token text-center">
+				<p>
+					<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+					Ups, prišlo je do napake.
+				</p>
 				<cite>{error.message}</cite>
 			</div>
 			<div class="flex justify-center w-100% mt-4">
