@@ -26,17 +26,14 @@
 		get_reambulation_layers_promise = undefined;
 	}
 
-	type LayerArea = { names: string[]; bounds: number[] };
 	const stem = (f: File) => f.name.replace(/\.[^.]+$/, '');
 	const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
 
 	// Area of one layer image: from its name "name-W_S_E_N", as the downloaded layers are, else from its world file
 	// and image size. Bounds in the name win, as in get_transform_for_image in raster.py
-	async function image_area(img: File, files: File[]): Promise<LayerArea | undefined> {
-		const parts = stem(img).split('-');
-		const bounds = parts.pop()!.split('_').map(Number);
-		if (bounds.length === 4 && bounds.every(Number.isFinite))
-			return { names: [parts.join('-') || stem(img)], bounds };
+	async function image_bounds(img: File, files: File[]) {
+		const bounds = stem(img).split('-').pop()!.split('_').map(Number);
+		if (bounds.length === 4 && bounds.every(Number.isFinite)) return bounds;
 		const pgw = files.find((f) => f.name.endsWith('.pgw') && stem(f) === stem(img));
 		if (!pgw) return;
 		const t = (await pgw.text()).trim().split(/\s+/).map(Number);
@@ -49,38 +46,37 @@
 		);
 		const xs = corners.map((p) => p[0]);
 		const ys = corners.map((p) => p[1]);
-		return {
-			names: [stem(img)],
-			bounds: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-		};
+		return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 	}
 
-	// Layers grouped by area, the downloaded package is several layers of one area
 	async function layer_areas(list: FileList | undefined) {
 		const files = [...(list ?? [])];
-		const areas: LayerArea[] = [];
+		const areas = new Map<File, number[]>();
 		for (const img of files.filter((f) => !f.name.endsWith('.pgw'))) {
-			const la = await image_area(img, files);
-			if (!la) continue;
-			const known = areas.find((x) => same(x.bounds, la.bounds));
-			if (known) known.names.push(...la.names);
-			else areas.push(la);
+			const bounds = await image_bounds(img, files).catch(() => undefined); // An image the browser can't read
+			if (bounds) areas.set(img, bounds);
 		}
 		return areas;
 	}
-	let areas: LayerArea[] = [];
+	let areas = new Map<File, number[]>();
 	function load_areas(files: FileList | undefined) {
 		// A slower read for files already replaced must not win
-		const done = (a: LayerArea[]) => files === $reambulation_layers && (areas = a);
-		layer_areas(files).then(done, () => done([])); // An image the browser can't read
+		layer_areas(files).then((a) => files === $reambulation_layers && (areas = a));
 	}
 	$: load_areas($reambulation_layers);
 	$: area = [$map_settings.map_w, $map_settings.map_s, $map_settings.map_e, $map_settings.map_n];
-	let moved_to: LayerArea | undefined;
+
+	// Where the last move put the map, warned about while the map stays there but the area differs
+	let moved_to: { bounds: number[]; lat: number; lon: number } | undefined;
+	$: moved_off =
+		moved_to &&
+		moved_to.lat === $map_settings.map_center_n &&
+		moved_to.lon === $map_settings.map_center_e &&
+		!same(moved_to.bounds, area);
 
 	// Centre, orientation and scale that give the layer's area on the current paper and frame
-	function move_to_layer(la: LayerArea) {
-		const [w, s, e, n] = la.bounds;
+	function move_to_layer(bounds: number[]) {
+		const [w, s, e, n] = bounds;
 		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (s + n) / 2]);
 		$map_settings = { ...$map_settings, postavitev: e - w >= n - s ? 'l' : 'p' };
 		const m = get(grid_margin_m);
@@ -92,7 +88,7 @@
 			map_center_e: lon,
 			target_scale: Math.min(100000, Math.max(1000, scale))
 		};
-		moved_to = la;
+		moved_to = { bounds, lat, lon };
 	}
 
 	function get_reambulation_layers() {
@@ -205,36 +201,37 @@
 						Naloži reambulacijske sloje <iconify-icon icon="mdi:upload"></iconify-icon>
 					</h4>
 				</label>
-				<p class="text-sm">Izbereš lahko več datotek hkrati.</p>
+				<p class="text-sm">
+					Izbereš lahko več datotek hkrati{#if $reambulation_layers?.length}, s + jih dodaš še več{/if}.
+				</p>
 				<FileInput
 					id="reambulation_layer"
 					accept="image/png,.pgw"
 					multiple
 					bind:files={$reambulation_layers}
-				/>
-				{#each areas as la}
-					{@const label = areas.length > 1 ? ` ${la.names.join(', ')}` : ''}
-					{#if !same(la.bounds, area)}
-						{#if moved_to === la}
-							<div class="variant-soft-warning p-4 rounded-container-token">
-								<p>
-									<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-									Karta je postavljena na sredino sloja{label}, a se območje ne ujema povsem. Sloji
-									so bili verjetno ustvarjeni z drugim formatom karte ali drugačnim robom. Preveri
-									format, merilo in postavitev.
-								</p>
-							</div>
-						{:else}
+				>
+					<svelte:fragment slot="action" let:file>
+						{@const bounds = areas.get(file)}
+						{#if bounds && !same(bounds, area)}
 							<button
-								class="btn variant-filled-primary whitespace-normal"
-								on:click={() => move_to_layer(la)}
+								type="button"
+								class="flex hover:text-primary-500"
+								title="Postavi karto na območje sloja"
+								on:click={() => move_to_layer(bounds)}
+								><iconify-icon icon="mdi:crosshairs-gps"></iconify-icon></button
 							>
-								Postavi karto na območje sloja{label}
-								<iconify-icon icon="mdi:crosshairs-gps"></iconify-icon>
-							</button>
 						{/if}
-					{/if}
-				{/each}
+					</svelte:fragment>
+				</FileInput>
+				{#if moved_off}
+					<div class="variant-soft-warning p-4 rounded-container-token">
+						<p>
+							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+							Karta je postavljena na sredino sloja, a se območje ne ujema povsem. Sloji so bili verjetno
+							ustvarjeni z drugim formatom karte ali drugačnim robom. Preveri format, merilo in postavitev.
+						</p>
+					</div>
+				{/if}
 			</div>
 		</div>
 	</svelte:fragment>

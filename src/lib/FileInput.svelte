@@ -13,19 +13,62 @@
 		[...files!].forEach((f, j) => j !== i && dt.items.add(f));
 		files = dt.files.length ? dt.files : undefined;
 	}
+
+	// Another dialog adds to the files, a file with the same name is replaced (layers are matched by name)
+	let add_input: HTMLInputElement;
+	function add() {
+		const added = [...add_input.files!];
+		const dt = new DataTransfer();
+		for (const f of [...(files ?? [])]
+			.filter((f) => !added.some((a) => a.name === f.name))
+			.concat(added))
+			dt.items.add(f);
+		files = dt.files;
+		add_input.value = '';
+	}
 </script>
 
-<input class="input" {id} type="file" {accept} {multiple} bind:this={input} bind:files />
-{#if files?.length}
+<div class="flex gap-1 items-center">
+	<input class="input" {id} type="file" {accept} {multiple} bind:this={input} bind:files />
+	{#if !multiple && files?.length}
+		<button
+			type="button"
+			class="btn variant-filled-error self-stretch py-0"
+			title="Odstrani"
+			on:click={() => (files = undefined)}><iconify-icon icon="mdi:close"></iconify-icon></button
+		>
+	{/if}
+	{#if multiple && files?.length}
+		<input type="file" hidden {accept} multiple bind:this={add_input} on:change={add} />
+		<button
+			type="button"
+			class="btn variant-filled-primary self-stretch py-0"
+			title="Dodaj datoteke"
+			on:click={() => add_input.click()}><iconify-icon icon="mdi:plus"></iconify-icon></button
+		>
+	{/if}
+</div>
+{#if multiple && files?.length}
 	<div class="flex flex-wrap gap-1 mt-1">
 		{#each files as f, i}
-			<button type="button" class="chip variant-soft" title="Odstrani" on:click={() => remove(i)}>
-				<span>{f.name}</span><iconify-icon icon="mdi:close"></iconify-icon>
-			</button>
+			<span class="chip variant-soft gap-1">
+				<span>{f.name}</span>
+				<slot name="action" file={f} />
+				<button
+					type="button"
+					class="flex hover:text-error-500"
+					title="Odstrani"
+					on:click={() => remove(i)}><iconify-icon icon="mdi:close"></iconify-icon></button
+				>
+			</span>
 		{/each}
 		{#if files.length > 1}
-			<button type="button" class="chip variant-soft-error" on:click={() => (files = undefined)}>
-				<span>Odstrani vse</span><iconify-icon icon="mdi:close"></iconify-icon>
+			<button
+				type="button"
+				class="btn btn-sm variant-filled-error"
+				on:click={() => (files = undefined)}
+			>
+				<iconify-icon icon="mdi:close"></iconify-icon> Odstrani vse
 			</button>
 		{/if}
 	</div>

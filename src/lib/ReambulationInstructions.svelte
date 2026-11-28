@@ -69,6 +69,11 @@
 						</li>
 					</ul>
 					<p class="mt-2">
+						Z <iconify-icon icon="mdi:crosshairs-gps"></iconify-icon> pri naloženem sloju postaviš karto
+						na območje sloja: sredino, postavitev in merilo za izbrani format karte. Tako ponovno dobiš
+						karto, iz katere so sloji, tudi če se je zavihek vmes zaprl.
+					</p>
+					<p class="mt-2">
 						Koordinate so v sistemu D96/TM (EPSG:3794). Sloj ima lahko drugačno velikost in območje
 						kot karta. Uporabi se samo del, ki pade na karto.
 					</p>
