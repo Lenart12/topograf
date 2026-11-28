@@ -3,9 +3,11 @@ import type { Stats } from 'node:fs';
 import { TEMP_FOLDER } from '$env/static/private';
 import type { AdminMapEntry } from '$lib/types';
 
-// A cold scan of ~5000 map folders takes ~40 s on the prod HDD, so entries are kept in memory and
+// A cold scan of ~5000 map folders takes ~70 s on the prod HDD, so entries are kept in memory and in
+// INDEX_FILE across restarts, requests get the last index while it refreshes in the background, and
 // only folders whose mtime changed (new, regenerated, PDF pruned) are read again
 const MAPS_DIR = `${TEMP_FOLDER}/maps`;
+const INDEX_FILE = `${TEMP_FOLDER}/admin_index.json`;
 const ERRORS_DIR = `${TEMP_FOLDER}/errors`;
 const CACHE_DIRS = ['raster', 'tiles', 'map_previews', 'reambulations', 'uploads', 'errors'];
 const MAX_AGE_MS = 60_000;
@@ -19,6 +21,18 @@ const errors = new Map<string, ScannedError>();
 let cache_bytes: Record<string, number> = {};
 let refreshed_at = 0;
 let refreshing: Promise<void> | undefined;
+let changed = false;
+
+const restored = fs.readFile(INDEX_FILE, 'utf8').then(
+  (text) => {
+    const saved = JSON.parse(text);
+    for (const [id, m] of saved.maps) maps.set(id, m);
+    for (const [id, e] of saved.errors) errors.set(id, e);
+    cache_bytes = saved.cache_bytes;
+    refreshed_at = saved.refreshed_at;
+  },
+  () => {} // First start, or unreadable: the first request waits for a full scan
+);
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const created = (st: Stats) => st.birthtimeMs || st.mtimeMs; // sshfs has no birth time
@@ -82,12 +96,18 @@ async function scan_error(id: string, st: Stats): Promise<ScannedError> {
 // Re-reads the entries in `dir` whose mtime changed, drops the deleted ones
 async function sync<T extends { mtime: number }>(store: Map<string, T>, dir: string, ids: string[], scan: (id: string, st: Stats) => Promise<T>, path: (id: string) => string) {
   const seen = new Set(ids);
-  for (const id of store.keys()) if (!seen.has(id)) store.delete(id);
+  for (const id of store.keys()) {
+    if (seen.has(id)) continue;
+    store.delete(id);
+    changed = true;
+  }
   await Promise.all(
     ids.map(async (id) => {
       try {
         const st = await fs.stat(path(id));
-        if (store.get(id)?.mtime !== st.mtimeMs) store.set(id, await scan(id, st));
+        if (store.get(id)?.mtime === st.mtimeMs) return;
+        store.set(id, await scan(id, st));
+        changed = true;
       } catch (e) {
         console.error(`Admin index: ${dir}/${id}`, e); // Removed or half written, retried on the next refresh
       }
@@ -96,6 +116,7 @@ async function sync<T extends { mtime: number }>(store: Map<string, T>, dir: str
 }
 
 async function refresh() {
+  await restored;
   const [map_ids, error_files] = await Promise.all([fs.readdir(MAPS_DIR), fs.readdir(ERRORS_DIR).catch(() => [])]);
   const error_ids = error_files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
   await sync(maps, MAPS_DIR, map_ids, scan_map, (id) => `${MAPS_DIR}/${id}`);
@@ -103,6 +124,11 @@ async function refresh() {
   const sizes = await Promise.all(CACHE_DIRS.map((d) => file_sizes(`${TEMP_FOLDER}/${d}`).then((s) => s.bytes, () => 0)));
   cache_bytes = Object.fromEntries(CACHE_DIRS.map((d, i) => [d, sizes[i]]));
   refreshed_at = Date.now();
+  if (changed) {
+    changed = false;
+    await fs.writeFile(`${INDEX_FILE}.part`, JSON.stringify({ maps: [...maps], errors: [...errors], cache_bytes, refreshed_at }));
+    await fs.rename(`${INDEX_FILE}.part`, INDEX_FILE);
+  }
 }
 
 export function refresh_index() {
@@ -111,7 +137,9 @@ export function refresh_index() {
 }
 
 export async function get_index() {
-  if (Date.now() - refreshed_at > MAX_AGE_MS) await refresh_index();
+  await restored;
+  if (!refreshed_at) await refresh_index();
+  else if (Date.now() - refreshed_at > MAX_AGE_MS) refresh_index().catch((e) => console.error('Admin index', e));
 
   const entries: AdminMapEntry[] = [];
   for (const [id, m] of maps) {
