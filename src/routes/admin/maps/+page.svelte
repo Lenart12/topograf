@@ -54,9 +54,10 @@
 	const now = Date.now();
 	const day_string = (ms: number) => new Date(ms).toLocaleDateString('sv-SE'); // yyyy-mm-dd in local time
 	const preset_from = (d: number) => (d ? day_string(now - d * DAY) : '');
+	const raster_key = (r: string) => r || 'none'; // Maps without a raster layer, '' is "all" in the filter
 	const rasters: [string, string][] = [
 		['', 'Vsi'],
-		...[...new Set(data.entries.map((e) => e.raster))].sort().map((r) => [r, RASTER_LABELS[r] ?? r] as [string, string])
+		...[...new Set(data.entries.map((e) => e.raster))].sort().map((r) => [raster_key(r), RASTER_LABELS[r] ?? r] as [string, string])
 	];
 
 	$: from_ms = from ? new Date(`${from}T00:00`).getTime() : -Infinity;
@@ -67,7 +68,7 @@
 			e.created >= from_ms &&
 			e.created <= to_ms &&
 			(!status || e.status === status || (status === 'error' && e.error)) &&
-			(!raster || e.raster === raster) &&
+			(!raster || raster_key(e.raster) === raster) &&
 			(!needle || `${e.title} ${e.note} ${e.id}`.toLowerCase().includes(needle))
 	);
 	$: {
