@@ -620,6 +620,14 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
 
     # conf.json is written last and kept when the map expires, map.pdf is the part that expires
     if os.path.exists(output_conf) and os.path.exists(output_file) and USE_CACHE:
+        # The map page can add the control point report to an existing map, its overview uses the stored thumbnail
+        if len(r.control_points.cps) > 0 and r.control_points.cp_report and not os.path.exists(output_cp_report):
+            pt.msg('Izdelava poročila KT')
+            create_control_point_report(r, Image.open(output_thumbnail), output_cp_report, pt.sub(0, 0.95))
+            with open(output_conf) as f:
+                conf = json.load(f)
+            conf['control_points']['cp_report'] = True # A regenerated map keeps the report
+            write_atomic(output_conf, lambda f: f.write(json.dumps(conf).encode()))
         pt.step(1)
         logger.info(f'Map exists (nothing to do). - ({output_file})')
         return
@@ -637,9 +645,6 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
         draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7))
-    if len(r.control_points.cps) > 0 and r.control_points.cp_report:
-        pt.msg('Izdelava poročila KT')
-        create_control_point_report(r, map_img, output_cp_report, pt.sub(0.7, 0.8))
 
     markings_bbox = (
         grid_margin[3],
@@ -649,13 +654,17 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     )
 
     pt.msg('Risanje oznak')
-    draw_markings(map_img, markings_bbox, r.naslov1, r.naslov2, r.dodatno, r.slikal, r.slikad, r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.8, 0.9))
+    draw_markings(map_img, markings_bbox, r.naslov1, r.naslov2, r.dodatno, r.slikal, r.slikad, r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.7, 0.8))
 
     logger.info(f'Saving map to: {output_file}')
     pt.msg('Izdelava predogleda karte')
     thumbnail = map_img.copy()
     thumbnail.thumbnail((1024, 1024))
     write_atomic(output_thumbnail, lambda f: thumbnail.save(f, format='webp'))
+
+    if len(r.control_points.cps) > 0 and r.control_points.cp_report:
+        pt.msg('Izdelava poročila KT')
+        create_control_point_report(r, thumbnail, output_cp_report, pt.sub(0.8, 0.9)) # Overview matches the map page preview
     
     # Save the map using img2pdf (PIL uses JPEG compression for PDFs)
     with tempfile.TemporaryFile() as tf:

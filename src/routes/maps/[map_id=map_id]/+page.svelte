@@ -101,17 +101,19 @@
 		window.onresize = resize_pdf;
 	});
 
-	// Expired maps are recreated from their stored settings into the same id, then the page reloads
+	// Expired maps are recreated from their stored settings into the same id, then the page reloads.
+	// A map made without the control point report can get it the same way.
 	let regenerate_promise: Promise<void> | undefined;
+	let report_promise: Promise<void> | undefined;
 	let regenerate_progress_id: string;
-	function regenerate() {
+	async function regenerate_request(query = '') {
 		regenerate_progress_id = c.id;
-		regenerate_promise = (async () => {
-			const response = await fetch(`/api/create_map/${c.id}/regenerate`, { method: 'POST' });
-			if (!response.ok) throw new Error(await response.text());
-			location.reload();
-		})();
+		const response = await fetch(`/api/create_map/${c.id}/regenerate${query}`, { method: 'POST' });
+		if (!response.ok) throw new Error(await response.text());
+		location.reload();
 	}
+	const regenerate = () => (regenerate_promise = regenerate_request());
+	const create_report = () => (report_promise = regenerate_request('?cp_report=true'));
 </script>
 
 <svelte:head>
@@ -195,11 +197,27 @@
 							download="{target_filename}_KT.pdf"
 							>Prenesi kontrolne točke <iconify-icon icon="mdi:download"></iconify-icon></a
 						>
+					{:else if !data.expired && cp_count > 0 && !report_promise}
+						<button class="btn variant-soft-primary" on:click={create_report}
+							>Ustvari poročilo KT <iconify-icon icon="mdi:file-document-plus-outline"></iconify-icon
+							></button
+						>
 					{/if}
 					<a class="btn variant-soft" href="/"
 						>Ustvari novo karto <iconify-icon icon="mdi:map-plus"></iconify-icon></a
 					>
 				</div>
+
+				{#if report_promise}
+					{#await report_promise}
+						<RequestProgressBar request_type="create_map" bind:progress_id={regenerate_progress_id} />
+					{:catch error}
+						<p class="variant-filled-error p-2">{error.message}</p>
+						<button class="btn variant-filled-primary" on:click={create_report}
+							>Poskusi še enkrat <iconify-icon icon="mdi:refresh"></iconify-icon></button
+						>
+					{/await}
+				{/if}
 
 				<section class="card variant-soft p-4 space-y-2">
 					<h3 class="h3">Podatki <iconify-icon icon="mdi:information-outline"></iconify-icon></h3>

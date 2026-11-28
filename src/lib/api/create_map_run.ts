@@ -12,10 +12,13 @@ const limiter = new RateLimiter({
   IPUA: [5, 'm']
 });
 
-// A finished map has conf.json (written last) and map.pdf (deleted when the map expires)
-export function map_is_ready(id: string) {
-  const dir = `${TEMP_FOLDER}/maps/${id}`;
-  return fs.existsSync(`${dir}/conf.json`) && fs.existsSync(`${dir}/map.pdf`);
+// A finished map has conf.json (written last) and map.pdf (deleted when the map expires), and the control point
+// report when it was asked for (the map page can add it later)
+export function map_is_ready(validated: MapCreateRequest) {
+  const dir = `${TEMP_FOLDER}/maps/${validated.id}`;
+  const cp = validated.control_points;
+  return fs.existsSync(`${dir}/conf.json`) && fs.existsSync(`${dir}/map.pdf`) &&
+    (!cp.cp_report || cp.cps.length === 0 || fs.existsSync(`${dir}/cp_report.pdf`));
 }
 
 // Shared by creating a new map and regenerating an expired one
@@ -26,7 +29,7 @@ export async function run_create_map(event: RequestEvent, validated: MapCreateRe
 
   const maps_folder = `${TEMP_FOLDER}/maps`;
   if (!fs.existsSync(maps_folder)) await fs.promises.mkdir(maps_folder);
-  else if (map_is_ready(validated.id)) {
+  else if (map_is_ready(validated)) {
     console.log(`Using cached map`);
     pt_progress(100);
     pt_message('Karta je že narejena');

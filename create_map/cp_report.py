@@ -48,7 +48,7 @@ def walking_time(distance, gain, loss):
     # Formula: 4 km = 60 min; 400 m gain = 60 min; 800 m loss = 60 min
     return (distance / 4000) * 60 + (gain / 400) * 60 + (loss / 800) * 60
 
-def create_control_point_report(r: dto.MapCreateRequest, map_img: Image.Image, output_file, pt: ProgressTracker = NoProgress):
+def create_control_point_report(r: dto.MapCreateRequest, thumbnail: Image.Image, output_file, pt: ProgressTracker = NoProgress):
     cps = r.control_points.cps
     title = f'{r.naslov1} {r.naslov2}'.strip()
     url = f'{SITE_URL}/maps/{r.id}'
@@ -61,7 +61,7 @@ def create_control_point_report(r: dto.MapCreateRequest, map_img: Image.Image, o
     with plt.rc_context({'font.family': 'Times New Roman', 'pdf.fonttype': 42}):
         pt.msg('Izračun časovnice')
         stats = course_stats(cps, r.dmv125_folder)
-        pages = [(*create_overview_page(r, title, url, map_img, cps, stats), None)]
+        pages = [(*create_overview_page(r, title, url, thumbnail, cps, stats), None)]
         if len(cps) > 1:
             pages += [(fig, page, 'Časovnica') for fig, page in create_timeline_pages(cps, stats)]
         pages += [(fig, page, 'Kontrolne točke') for fig, page in create_cp_pages(cps, stats['heights'], r.raster_type, r.raster_source, pt.sub(0.1, 0.9))]
@@ -152,19 +152,17 @@ def course_stats(cps, dmv125_folder):
         'total_loss': sum(height_losses),
     }
 
-def create_overview_page(r: dto.MapCreateRequest, title, url, map_img, cps, stats):
+def create_overview_page(r: dto.MapCreateRequest, title, url, thumbnail, cps, stats):
     fig, page = new_page()
     page.text(PAGE_W / 2, 0.022, title or 'Kontrolne točke', ha='center', va='baseline', fontsize=20, fontweight='bold')
     page.text(PAGE_W / 2, 0.029, 'Pregled poti', ha='center', va='baseline', fontsize=11, color=GRAY)
 
-    # The finished map with the points (without the footer), as large as fits above the facts
-    thumb = map_img.copy()
-    thumb.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
+    # The map thumbnail (1024 px, same as the map page preview), as large as fits above the facts
     max_w, max_h = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT, 0.165
-    w = min(max_w, max_h * thumb.width / thumb.height)
-    h = w * thumb.height / thumb.width
+    w = min(max_w, max_h * thumbnail.width / thumbnail.height)
+    h = w * thumbnail.height / thumbnail.width
     ax = fig.add_axes(fig_rect((PAGE_W - w) / 2, 0.036, w, h))
-    ax.imshow(thumb, extent=(0, 1, 0, 1), interpolation='none', aspect='auto')
+    ax.imshow(thumbnail, extent=(0, 1, 0, 1), interpolation='none', aspect='auto')
     ax.set_xticks([])
     ax.set_yticks([])
     for spine in ax.spines.values():

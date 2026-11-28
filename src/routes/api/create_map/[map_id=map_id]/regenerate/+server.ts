@@ -6,7 +6,8 @@ import { MapCreateRequest } from '$lib/api/validation.js';
 import { run_create_map } from '$lib/api/create_map_run.js';
 import { conf_to_form } from '$lib/api/map_conf.js';
 
-// Recreates an expired map from its stored conf.json, into the same id so existing links keep working
+// Recreates an expired map from its stored conf.json, into the same id so existing links keep working.
+// ?cp_report=true adds the control point report, an existing map then only gets the report.
 export async function POST(event) {
   const { map_id } = event.params;
   const map_dir = `${TEMP_FOLDER}/maps/${map_id}`;
@@ -28,6 +29,7 @@ export async function POST(event) {
     return new Response(`Karte ni mogoče ustvariti znova: ${message}`, { status: 400 });
   }
   validated.id = map_id;
+  if (event.url.searchParams.get('cp_report') === 'true') validated.control_points.cp_report = true;
 
   console.log(`[${map_id}] Request for map regenerate`);
   return run_create_map(event, validated);
