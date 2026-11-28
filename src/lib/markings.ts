@@ -23,6 +23,7 @@ export const request_key = derived(
 			s.edge_wgs84,
 			s.layout,
 			s.box_corner,
+			s.mag_north,
 			m.naslov1,
 			m.naslov2,
 			m.dodatno,

@@ -301,6 +301,7 @@ dependencies = [
     { name = "pikepdf" },
     { name = "pillow" },
     { name = "pydantic" },
+    { name = "pygeomag" },
     { name = "pyproj" },
     { name = "rasterio" },
     { name = "requests" },
@@ -317,6 +318,7 @@ requires-dist = [
     { name = "pikepdf", specifier = ">=10.18.3" },
     { name = "pillow", specifier = ">=13.0.0" },
     { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pygeomag", specifier = ">=1.1.0" },
     { name = "pyproj", specifier = ">=3.8.0" },
     { name = "rasterio", specifier = ">=1.5.2" },
     { name = "requests", specifier = ">=2.34.2" },
@@ -1072,6 +1074,15 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/ed/1d/0e2d5bb47dc729ddf21fb846cb1ac85baf6290eca5ef1ee3d871712496f4/pydantic_core-2.50.5-graalpy313-graalpy253_313_native-macosx_11_0_arm64.whl", hash = "sha256:d7826407ed74ff8e6cc6e6df7ffbf180e9b449ab1516f28eb5f6e2a489bc5129", size = 2054207, upload-time = "2026-11-19T12:56:17.916Z" },
     { url = "https://files.pythonhosted.org/packages/59/61/f1b75d2dffa662c4326adc6b16881f98158717cfd461936c2f0c36d9d1c8/pydantic_core-2.50.5-graalpy313-graalpy253_313_native-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:c415a8da7c89a3dd32d988a9117bf0a52371769b77b0943bcfd50b281ecefb8d", size = 2125491, upload-time = "2026-11-19T12:56:19.202Z" },
     { url = "https://files.pythonhosted.org/packages/e5/78/104a8c414f58132acaa6b2ce4cc3441b8cc556df0f7fcc9ca8c07473f17a/pydantic_core-2.50.5-graalpy313-graalpy253_313_native-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:ea7429e3adb2f2fd81e2d6e8942e5c1cd760a6e6be5b7574d2ee5499b5e19e67", size = 2284742, upload-time = "2026-11-19T12:56:20.825Z" },
+]
+
+[[package]]
+name = "pygeomag"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/f4/05/0479687afaf337f7e549b8d576a53de65c9b491ddd8e1e1a254f97c7aff8/pygeomag-1.1.0.tar.gz", hash = "sha256:c38943c43f7e0e771e25f101b2b94077f00307436760bbf5e79b84c3a41569d7", size = 237585, upload-time = "2024-12-21T17:42:03.245Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/af/4416ce7b7f2b924d32ae8834d6b76bde02980fca7619fbb26d171140c5b8/pygeomag-1.1.0-py3-none-any.whl", hash = "sha256:b08fc5de7ca545721e511f62a342d415a4d76e695fec28ef9ef255e994e6727b", size = 249073, upload-time = "2024-12-21T17:42:01.772Z" },
 ]
 
 [[package]]

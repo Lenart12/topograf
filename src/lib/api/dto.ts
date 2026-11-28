@@ -67,6 +67,7 @@ export interface CreateMapCreateRequest extends CreateMapBaseRequest {
   edge_wgs84: boolean;
   layout: Layout;
   box_corner: BoxCorner;
+  mag_north: boolean;
   naslov1: string;
   naslov2: string;
   dodatno: string;
@@ -109,6 +110,7 @@ export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
   fd.append('edge_wgs84', String(c.edge_wgs84));
   fd.append('layout', c.layout);
   fd.append('box_corner', c.box_corner);
+  fd.append('mag_north', String(c.mag_north));
   fd.append('naslov1', c.naslov1);
   fd.append('naslov2', c.naslov2);
   fd.append('dodatno', c.dodatno);

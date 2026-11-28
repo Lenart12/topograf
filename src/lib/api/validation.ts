@@ -107,6 +107,7 @@ export class MapCreateRequest extends MapBaseRequest {
   edge_wgs84: boolean;
   layout: Layout;
   box_corner: BoxCorner;
+  mag_north: boolean;
   naslov1: string;
   naslov2: string;
   dodatno: string;
@@ -134,6 +135,7 @@ export class MapCreateRequest extends MapBaseRequest {
     this.layout = get_layout(tfd);
     this.box_corner = tfd.get('box_corner') as BoxCorner;
     if (!['nw', 'ne', 'sw', 'se'].includes(this.box_corner)) throw new Error('Napačen kot za oznake');
+    this.mag_north = tfd.get('mag_north') === 'true';
     this.slikal = ''
     this.slikad = ''
     this.reambulation_layers = []

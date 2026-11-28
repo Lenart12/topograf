@@ -3,6 +3,7 @@ import datetime
 import json
 import logging
 import math
+import numpy as np
 import os
 import shutil
 import sys
@@ -16,6 +17,7 @@ import pyproj.enums
 import rasterio.plot
 import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
+from pygeomag import GeoMag
 import common
 import dto
 from common import logger, TARGET_DPI, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_TITLE_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
@@ -635,6 +637,33 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas
 
     return grid_img
 
+def mag_north_angle(e, n, when: datetime.date):
+    """Magnetic north in degrees clockwise from D96/TM grid north (the map frame) at a point, WMM declination minus
+    the meridian convergence"""
+    lon, lat = pyproj.Transformer.from_crs('EPSG:3794', 'EPSG:4326', always_xy=True).transform(e, n)
+    declination = GeoMag().calculate(lat, lon, 0, when.year + (when.timetuple().tm_yday - 1) / 365).d
+    return declination + pyproj.Proj('EPSG:3794').get_factors(lon, lat).meridian_convergence
+
+def draw_mag_north(grid_img, bounds):
+    """ISOM 601 magnetic north lines in blue on the map raster (bounds in D96/TM), 30 mm apart and 2 px wide.
+    Anti-aliased by each row's coverage of the pixels the line crosses, exact enough for nearly vertical lines."""
+    angle = math.radians(mag_north_angle((bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2, datetime.date.today()))
+    w, h = grid_img.size
+    spacing = 0.03 * TARGET_DPI / 0.0254 / math.cos(angle) # Along a row
+    half = 1 / math.cos(angle) # Half the width along a row
+    rows = np.arange(h)
+    shift = (h / 2 - rows - 0.5) * math.tan(angle) # Image y points down, the lines lean right going up
+    mask = np.zeros((h, w), np.uint8)
+    reach = w / 2 + abs(h / 2 * math.tan(angle))
+    for k in range(-int(reach / spacing), int(reach / spacing) + 1):
+        lo = w / 2 + k * spacing + shift - half
+        for off in range(int(2 * half) + 2):
+            col = np.floor(lo).astype(int) + off
+            cover = np.clip(np.minimum(lo + 2 * half, col + 1) - np.maximum(lo, col), 0, 1)
+            inside = (col >= 0) & (col < w)
+            mask[rows[inside], col[inside]] = np.round(cover[inside] * 255)
+    grid_img.paste((0, 160, 227), (0, 0, w, h), Image.fromarray(mask))
+
 def georeference_pdf(pdf_bytes, map_px, grid_rect, bounds):
     """ISO 32000 geospatial viewport over the map frame (grid_rect in map pixels, bounds in D96/TM), so QGIS and GPS
     apps place the printed map"""
@@ -697,6 +726,9 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     pt.msg('Pridobivanje podatkov')
     grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
     map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
+
+    if r.mag_north:
+        draw_mag_north(grid_img, (r.map_w, r.map_s, r.map_e, r.map_n))
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25

@@ -134,6 +134,7 @@ class MapCreateRequest(MapBaseRequest):
     edge_wgs84: bool
     layout: Layout = "footer"
     box_corner: Literal["nw", "ne", "sw", "se"] = "se"  # where the markings box goes in the full page layout
+    mag_north: bool = False  # magnetic north lines over the map
     naslov1: str
     naslov2: str
     dodatno: str

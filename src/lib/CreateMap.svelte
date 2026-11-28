@@ -25,6 +25,7 @@
 				edge_wgs84: $map_settings.edge_wgs84,
 				layout: $map_settings.layout,
 				box_corner: $map_settings.box_corner,
+				mag_north: $map_settings.mag_north,
 				naslov1: $markings.naslov1,
 				naslov2: $markings.naslov2,
 				dodatno: $markings.dodatno,

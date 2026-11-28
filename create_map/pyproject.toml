@@ -10,6 +10,7 @@ dependencies = [
     "pikepdf>=10.18.3",
     "pillow>=13.0.0",
     "pydantic>=2.14.4",
+    "pygeomag>=1.1.0",
     "pyproj>=3.8.0",
     "rasterio>=1.5.2",
     "requests>=2.34.2",

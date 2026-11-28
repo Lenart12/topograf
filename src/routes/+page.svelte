@@ -93,7 +93,8 @@
 			epsg: p.epsg,
 			edge_wgs84: p.edge_wgs84,
 			layout: p.layout,
-			box_corner: p.box_corner
+			box_corner: p.box_corner,
+			mag_north: p.mag_north
 		};
 		title_edited = true; // Moving the centre must not replace the titles with a suggestion
 		$markings = { ...$markings, naslov1: p.naslov1, naslov2: p.naslov2, dodatno: p.dodatno };

@@ -296,6 +296,24 @@
 				</label>
 			</div>
 
+			<h3 class="h3">Magnetni sever</h3>
+			<div>
+				<label for="mag_north">
+					<p>
+						Črte proti magnetnemu severu {$map_settings.mag_north ? 'vklopljene' : 'izklopljene'}
+					</p>
+					<div>
+						<SlideToggle
+							name="mag_north"
+							bind:checked={$map_settings.mag_north}
+							rounded="rounded-none"
+							size="sm"
+							active="bg-primary-500"
+						/>
+					</div>
+				</label>
+			</div>
+
 			{#if $map_settings.raster_type !== 'pas'}
 				<h3 class="h3">Mešanje lidar senčenja</h3>
 				<div>

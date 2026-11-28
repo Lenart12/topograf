@@ -86,6 +86,7 @@
 			'Označbe',
 			c.layout === 'full_page' ? `Na karti, ${corner_names[c.box_corner ?? 'se']}` : 'Pod karto'
 		],
+		['Magnetni sever', c.mag_north ? 'Da' : ''],
 		['Kontrolne točke', cp_count ? `${cp_count}` : ''],
 		['Dodatno', c.dodatno]
 	].filter(([, value]) => value);

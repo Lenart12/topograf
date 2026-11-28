@@ -26,7 +26,8 @@ export const map_settings = writable({
   epsg: 'EPSG:3794',
   edge_wgs84: true,
   layout: 'footer' as Layout,
-  box_corner: 'se' as BoxCorner // where the markings box goes in the full page layout
+  box_corner: 'se' as BoxCorner, // where the markings box goes in the full page layout
+  mag_north: false // magnetic north lines over the map
 });
 
 // Reambulation layers drawn over the raster. Files, so kept out of map_settings and the requests derived from it

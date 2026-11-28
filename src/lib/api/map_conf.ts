@@ -50,6 +50,7 @@ export function normalize_conf(conf: Record<string, any>) {
     edge_wgs84: conf.edge_wgs84 ?? true,
     layout: conf.layout ?? 'footer', // Maps before the full page layout
     box_corner: conf.box_corner ?? 'se',
+    mag_north: conf.mag_north ?? false,
     naslov1: conf.naslov1 ?? '',
     naslov2: conf.naslov2 ?? '',
     dodatno: conf.dodatno ?? '',

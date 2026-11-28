@@ -17,6 +17,7 @@ export type CreatedMapConf = {
   edge_wgs84: boolean;
   layout?: 'footer' | 'full_page';
   box_corner?: 'nw' | 'ne' | 'sw' | 'se';
+  mag_north?: boolean;
   raster_type?: string;
   pas_mix?: number;
   control_points?: { cps: ControlPointOptions[] };
