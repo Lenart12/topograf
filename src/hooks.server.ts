@@ -1,9 +1,23 @@
 import { error, redirect, type Handle, type HandleServerError } from "@sveltejs/kit";
 import notFoundLimiter from "$lib/scan_protection";
 import { SESSION_COOKIE, session_ok } from "$lib/server/admin_auth";
-import { start_index } from "$lib/server/admin_index";
+import { rebuild_index, start_index } from "$lib/server/admin_index";
+import { runPrunePy } from "$lib/api/execute";
 
 start_index().catch((e) => console.error('Admin index', e));
+
+// Every night at 03:00: expire old caches and map PDFs, then rebuild the admin index so it shows the result
+function schedule_nightly() {
+  const next = new Date();
+  next.setHours(3, 0, 0, 0);
+  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
+  setTimeout(async () => {
+    await runPrunePy().catch((e) => console.error('Cache pruning', e));
+    await rebuild_index().catch((e) => console.error('Admin index rebuild', e));
+    schedule_nightly();
+  }, next.getTime() - Date.now()).unref(); // A pending timer would keep the server from exiting on SIGTERM
+}
+schedule_nightly();
 
 export const handle: Handle = async ({ event, resolve }) => {
   if (await notFoundLimiter.isLimited(event)) {

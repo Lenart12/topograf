@@ -1,7 +1,7 @@
 import { platform } from 'os';
 import fs from 'node:fs';
 import { CREATE_MAP_PY_FOLDER } from '$env/static/private';
-import { MAX_MAPPERS } from '$env/static/private';
+import { MAX_MAPPERS, TEMP_FOLDER } from '$env/static/private';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { ProgressError } from '$lib/api/progress_tracker';
@@ -70,6 +70,15 @@ export async function runCreateMapPy(request: { id: string }, on_progress: (prog
     update_index(request.id).catch((e) => console.error('Admin index update', e));
   });
 }
+// Expires old cache files and map PDFs (prune_caches in create_map/raster.py); run nightly, outside the job queue
+export function runPrunePy() {
+  return new Promise<void>((resolve, reject) => {
+    const child = spawn(python_bin, [script_path, '--prune', TEMP_FOLDER], { stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`create_map.py --prune exited with ${code}`))));
+  });
+}
+
 export const queue_stats = () => ({
   running: concurrent_execution_limit.activeCount,
   waiting: concurrent_execution_limit.pendingCount,

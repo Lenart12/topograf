@@ -4,14 +4,13 @@ import pLimit from 'p-limit';
 import { TEMP_FOLDER } from '$env/static/private';
 import type { AdminMapEntry } from '$lib/types';
 
-// Each job updates its own entry (update_index); a full rebuild every night catches what jobs don't
-// report, like PDFs pruned by Python and the cache folder sizes. A cold full scan of ~5000 map folders
+// Each job updates its own entry (update_index); a full rebuild every night, after the cache pruning
+// (hooks.server.ts), catches what jobs don't report, like pruned PDFs and the cache folder sizes. A cold full scan of ~5000 map folders
 // takes ~70 s on the prod HDD, so the index is saved to INDEX_FILE and a restart only reloads it.
 const MAPS_DIR = `${TEMP_FOLDER}/maps`;
 const ERRORS_DIR = `${TEMP_FOLDER}/errors`;
 const INDEX_FILE = `${TEMP_FOLDER}/admin_index.json`;
 const CACHE_DIRS = ['raster', 'tiles', 'map_previews', 'reambulations', 'uploads', 'errors'];
-const REBUILD_HOUR = 3;
 const DAY_MS = 86_400_000;
 
 type Fields = ReturnType<typeof from_request>;
@@ -161,21 +160,9 @@ export function rebuild_index() {
   return rebuilding;
 }
 
-function schedule_nightly() {
-  const next = new Date();
-  next.setHours(REBUILD_HOUR, 0, 0, 0);
-  if (next.getTime() <= Date.now()) next.setDate(next.getDate() + 1);
-  setTimeout(() => {
-    rebuild_index()
-      .catch((e) => console.error('Admin index rebuild', e))
-      .finally(schedule_nightly);
-  }, next.getTime() - Date.now()).unref(); // A pending timer kept the server from exiting on SIGTERM
-}
-
 // At server start: rebuild now when there is no saved index or the last rebuild was missed
 export async function start_index() {
   await restored;
-  schedule_nightly();
   if (Date.now() - rebuilt_at > DAY_MS) await rebuild_index();
 }
 

@@ -180,12 +180,7 @@ CACHE_MAX_AGE_S = {
 }
 
 def prune_caches():
-    """Expire old cache files, at most once a day: walking the tile cache on every request is slow on a HDD."""
-    marker = os.path.join(get_cache_dir(), '.last_prune')
-    if os.path.exists(marker) and time.time() - os.path.getmtime(marker) < 24 * 3600:
-        return
-    with open(marker, 'w'):
-        pass # Touch first, so concurrent requests don't all prune
+    """Expire old cache files, run nightly by the server (create_map.py --prune): walking the tile cache is slow on a HDD."""
     for folder, max_age_s in CACHE_MAX_AGE_S.items():
         prune_old_files(get_cache_dir(folder), max_age_s)
     expire_maps(get_cache_dir('maps'), MAP_MAX_AGE_S)

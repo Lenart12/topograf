@@ -899,7 +899,13 @@ def main():
     parser = argparse.ArgumentParser(description='Create a map, map preview or reambulation layers')
     parser.add_argument('request', nargs='?', help='Request JSON file (default: stdin)')
     parser.add_argument('--emit-progress', action='store_true', help='Emit progress events on stderr')
+    parser.add_argument('--prune', metavar='OUTPUT_FOLDER', help='Only expire old cache files and map PDFs in OUTPUT_FOLDER, then exit')
     args = parser.parse_args()
+
+    if args.prune:
+        common.OUTPUT_DIR = args.prune
+        prune_caches()
+        return
 
     if args.request:
         with open(args.request) as f:
@@ -926,7 +932,6 @@ def main():
     try:
         request = dto.Request.validate_json(request_json)
 
-        prune_caches()
         if isinstance(request, dto.MapCreateRequest):
             create_map(request, pt)
         elif isinstance(request, dto.MapPreviewRequest):
