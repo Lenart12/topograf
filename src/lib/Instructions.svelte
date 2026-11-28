@@ -27,7 +27,7 @@
 					</li>
 					<li>
 						Klikni <i>Ustvari karto</i>. Ko je karta pripravljena, se odpre v novem zavihku, kjer jo
-						lahko preneseš ali deliš povezavo do nje. Karte ne hranimo trajno.
+						lahko preneseš ali deliš povezavo do nje. PDF karte hranimo 6 mesecev.
 					</li>
 				</ol>
 
@@ -125,7 +125,9 @@
 						S klikom na zemljevid predogleda dodaš kontrolno točko, s povlekom jo premakneš. Točke
 						se samodejno imenujejo START, KT1, KT2 … in FINISH, lahko pa jim določiš svoje ime,
 						vrsto, barvo in povezavo z naslednjo točko. Točke lahko izvoziš v datoteko JSON in jih
-						kasneje znova uvoziš. Ob karti se ustvari tudi PDF z izrezi okolice vsake točke.
+						kasneje znova uvoziš. Če v <i>Nastavitvah KT</i> vklopiš <i>Poročilo KT</i>, se ob karti
+						ustvari še PDF s pregledom poti, višinskim profilom, časovnico s časi hoje in kartico za
+						vsako točko (koordinate, nadmorska višina in izrez okolice).
 					</p>
 				</div>
 
@@ -142,8 +144,11 @@
 					<h4 class="h4">Ustvarjena karta</h4>
 					<p>
 						Na strani karte jo preneseš kot PDF, pripravljen za tisk v izbrani velikosti (tiskaj v
-						merilu 100 %, brez prilagajanja strani). Tam so tudi PDF kontrolnih točk, povzetek
-						nastavitev in povezava, ki jo lahko deliš. Karte ne hranimo trajno, zato si PDF shrani.
+						merilu 100 %, brez prilagajanja strani). Tam so tudi poročilo kontrolnih točk (če ga ob
+						ustvarjanju nisi vklopil, ga lahko ustvariš tam), povzetek nastavitev in povezava, ki jo
+						lahko deliš. PDF karte hranimo 6 mesecev, nato ostanejo le nastavitve in predogled.
+						Karto lahko takrat na isti povezavi ustvariš znova, a bo narejena iz trenutnih podatkov
+						in se lahko nekoliko razlikuje, zato si PDF raje shrani.
 					</p>
 				</div>
 
