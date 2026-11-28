@@ -24,6 +24,8 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
           
   return f'KT{i}'
 
+OVERPRINT_SHOW_THROUGH = 0.2 # Share of the multiply overprint, the rest is the plain purple
+
 def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress):
     cp_size_real = control_point_settings.cp_size
     control_points = control_point_settings.cps
@@ -36,8 +38,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     # 2x supersampling smooths the symbols but costs 4x memory, so only up to about A3
     map_supersample = 2 if map_img.size[0] * map_img.size[1] <= 20_000_000 else 1
-    # Symbols are multiplied onto the map, so drawing them on white needs no alpha layer
-    cp_img = Image.new('RGB', [int(p * map_supersample) for p in map_img.size], 'white')
+    cp_img = Image.new('RGBA', [int(p * map_supersample) for p in map_img.size], (0, 0, 0, 0))
     cp_draw = ImageDraw.Draw(cp_img)
     # Names at 1x, text is antialiased already
     name_img = Image.new('RGBA', map_img.size, (0, 0, 0, 0))
@@ -255,17 +256,24 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     pt.step(0.75)
 
-    # Multiply onto the map, so black, brown and blue detail shows through the purple (ISOM)
+    def overprint(layer):
+        """Mostly opaque, with OVERPRINT_SHOW_THROUGH of a multiply, so the darkest map detail still shows a little
+        through the purple (ISOM overprints fully, but then busy maps change the colour of lines and names)."""
+        over = map_img.copy()
+        over.paste(layer, (0, 0), layer)
+        multiplied = ImageChops.multiply(map_img, Image.alpha_composite(Image.new('RGBA', layer.size, 'white'), layer).convert('RGB'))
+        map_img.paste(Image.blend(over, multiplied, OVERPRINT_SHOW_THROUGH))
+
     if map_supersample > 1:
-        cp_img = cp_img.resize(map_img.size, Image.Resampling.LANCZOS)
-    map_img.paste(ImageChops.multiply(map_img, cp_img))
+        # Premultiplied while resampling, so transparent pixels don't darken the edges
+        cp_img = cp_img.convert('RGBa').resize(map_img.size, Image.Resampling.LANCZOS).convert('RGBA')
+    overprint(cp_img)
     del cp_img
     if control_point_settings.cp_name_shadow:
         # The white outline only works when the names cover the map
         map_img.paste(name_img, (0, 0), name_img)
     else:
-        names = Image.alpha_composite(Image.new('RGBA', name_img.size, 'white'), name_img).convert('RGB')
-        map_img.paste(ImageChops.multiply(map_img, names))
+        overprint(name_img)
 
     pt.step(1)
 
