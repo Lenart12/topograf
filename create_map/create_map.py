@@ -15,8 +15,9 @@ import rasterio.transform
 from PIL import Image, ImageDraw, ImageFont
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
-from control_points import draw_control_points, create_control_point_report
+from common import logger, TARGET_DPI, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_EXTRA_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
+from control_points import draw_control_points
+from cp_report import create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster, prune_caches
 
@@ -459,7 +460,7 @@ def draw_markings(map_img, bbox, naslov1, naslov2, dodatno, slikal, slikad, epsg
 
     map_source_txt = [
         f'Vir: {vir}',
-        f'© {vir_attr}; Ustvarjeno s topograf.scuke.si',
+        f'© {vir_attr}; Ustvarjeno s {SITE_HOST}',
         f'{dodatno}'
     ][::-1]
     map_source_p0 = list(real_to_map_tr.colrow(bbox[2], bbox[3]))
@@ -636,9 +637,9 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
         draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7))
-        cp_title = f'{r.naslov1} {r.naslov2}'
+    if len(r.control_points.cps) > 0 and r.control_points.cp_report:
         pt.msg('Izdelava poročila KT')
-        create_control_point_report(r.control_points, r.raster_type, r.raster_source, cp_title, r.dmv125_folder, output_cp_report, pt.sub(0.7, 0.8))
+        create_control_point_report(r, map_img, output_cp_report, pt.sub(0.7, 0.8))
 
     markings_bbox = (
         grid_margin[3],

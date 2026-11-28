@@ -31,6 +31,8 @@ export type ControlPointsConfig = {
   cp_line_start_offset: number;
   // font type for the control point name (Times New Roman or Arial)
   cp_font: ControlPointFont;
+  // separate PDF with coordinates, previews and the timeline of the points
+  cp_report: boolean;
   // array of control points
   cps: ControlPointOptions[];
   // control point bounds (for restoring from json file)

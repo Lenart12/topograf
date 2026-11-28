@@ -66,7 +66,8 @@
 				json.cp_line_start_offset !== undefined
 					? json.cp_line_start_offset * 1000
 					: s.line_start_offset,
-			font: json.cp_font ?? s.font
+			font: json.cp_font ?? s.font,
+			report: json.cp_report ?? s.report
 		};
 		for (const cp of json.cps) add_cp(cp);
 
@@ -156,6 +157,20 @@
 									step="0.5"
 									bind:value={$cp_settings.line_start_offset}
 								/>
+							</div>
+
+							<div class="flex flex-row gap-2">
+								<div class="flex flex-row gap-2 items-center">
+									<label for="cp_report">Ustvari poročilo KT</label>
+									<SlideToggle
+										name="cp_report"
+										bind:checked={$cp_settings.report}
+										rounded="rounded-none"
+										size="sm"
+										background="variant-soft"
+										active="bg-primary-500"
+									/>
+								</div>
 							</div>
 
 							<hr class="!border-t-2" />

@@ -21,7 +21,7 @@ import urllib3
 import xyzservices
 from PIL import Image, ImageChops
 import dto
-from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic, UPLOAD_IMAGE_FORMATS
+from common import logger, SITE_URL, USE_CACHE, get_cache_dir, get_cache_index, write_atomic, UPLOAD_IMAGE_FORMATS
 from progress import ProgressTracker, NoProgress, ProgressError
 
 def get_raster_map_bounds(raster_folder: str, pt: ProgressTracker = NoProgress):
@@ -153,7 +153,7 @@ GURS_TILE_PX = 256
 GURS_MAX_TILES = 3000
 GURS_WMTS_URL = 'https://ipi.eprostor.gov.si/gwc-si-gurs-dts/service/wmts'
 # The server answers 407 to the default python-requests User-Agent
-GURS_USER_AGENT = 'Topograf/1.0 (+https://topograf.scuke.si)'
+GURS_USER_AGENT = f'Topograf/1.0 (+{SITE_URL})'
 
 TILE_CACHE_MAX_AGE_S = 7 * 24 * 3600
 

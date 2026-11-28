@@ -46,6 +46,7 @@ class ControlPointsConfig(BaseModel):
     cp_center_dot: bool = False  # dot in the centre of circles, triangles and the finish
     cp_line_start_offset: float # offset for the start of the line in meters
     cp_font: ControlPointFont  # font for the control point name
+    cp_report: bool = False  # separate PDF with coordinates, previews and the timeline of the points
     cps: List[ControlPointOptions] = Field(max_length=100) # Same limit as src/lib/api/validation.ts
     bounds: Optional[Tuple[float, float, float, float]] = None
 

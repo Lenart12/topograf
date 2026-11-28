@@ -44,6 +44,7 @@ export async function conf_to_form(conf: Record<string, any>, map_dir: string) {
       cp_center_dot: cp.cp_center_dot ?? false,
       cp_line_start_offset: cp.cp_line_start_offset ?? 0,
       cp_font: cp.cp_font ?? 'serif',
+      cp_report: cp.cp_report ?? true,
       // x, y are drawing positions the generator stored with each point
       cps: (cp.cps ?? []).map(({ x, y, ...options }: Record<string, unknown>) => options),
       bounds: cp.bounds

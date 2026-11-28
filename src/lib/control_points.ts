@@ -11,6 +11,7 @@ export const cp_settings = writable({
 	center_dot: false, // ISOM symbols have no centre dot
 	line_start_offset: 0.5, // ISOM asks for a gap between line and circle (mm)
 	font: 'sans' as ControlPointFont,
+	report: false,
 	default_kind: 'auto',
 	default_color: '#a626ff',
 	default_connect: true,
@@ -73,6 +74,7 @@ export function control_points_json(bounds?: [number, number, number, number]): 
 		cp_center_dot: s.center_dot,
 		cp_line_start_offset: s.line_start_offset / 1000,
 		cp_font: s.font,
+		cp_report: s.report,
 		cps: get(control_points).map((cp) => ({ ...cp.options, name: cp.options.name ?? '' }))
 	};
 	if (bounds) cp_json.bounds = bounds;
