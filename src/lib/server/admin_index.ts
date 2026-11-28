@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
+import pLimit from 'p-limit';
 import { TEMP_FOLDER } from '$env/static/private';
 import type { AdminMapEntry } from '$lib/types';
 
@@ -62,11 +63,12 @@ function from_request(r: any) {
   };
 }
 
+// One stat at a time, so a scan never fills libuv's 4 threads that the requests need too
 async function file_sizes(dir: string) {
   const files = (await fs.readdir(dir, { recursive: true, withFileTypes: true })).filter((f) => f.isFile());
-  // Files can be pruned between the listing and the stat
-  const sizes = await Promise.all(files.map((f) => fs.stat(`${f.parentPath}/${f.name}`).then((s) => s.size, () => 0)));
-  return { files, bytes: sizes.reduce((a, b) => a + b, 0) };
+  let bytes = 0;
+  for (const f of files) bytes += await fs.stat(`${f.parentPath}/${f.name}`).then((s) => s.size, () => 0); // Pruned meanwhile
+  return { files, bytes };
 }
 
 async function scan_map(id: string, st: Stats): Promise<ScannedMap> {
@@ -135,15 +137,17 @@ async function rebuild() {
   const ids = new Set([...map_ids, ...error_files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))]);
   const next_maps = new Map<string, ScannedMap>();
   const next_errors = new Map<string, ScannedError>();
+  const limit = pLimit(2); // Leaves libuv threads for the requests, a full HDD queue made them wait ~20 s
   await Promise.all(
-    [...ids].map(async (id) => {
+    [...ids].map((id) => limit(async () => {
       const { map, error } = await scan_id(id);
       if (map) next_maps.set(id, map);
       if (error) next_errors.set(id, error);
-    })
+    }))
   );
-  const sizes = await Promise.all(CACHE_DIRS.map((d) => file_sizes(`${TEMP_FOLDER}/${d}`).then((s) => s.bytes, () => 0)));
-  cache_bytes = Object.fromEntries(CACHE_DIRS.map((d, i) => [d, sizes[i]]));
+  const sizes: Record<string, number> = {};
+  for (const d of CACHE_DIRS) sizes[d] = await file_sizes(`${TEMP_FOLDER}/${d}`).then((s) => s.bytes, () => 0);
+  cache_bytes = sizes;
   maps = next_maps;
   errors = next_errors;
   for (const id of touched) put(id, await scan_id(id));
