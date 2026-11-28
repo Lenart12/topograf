@@ -32,8 +32,11 @@
 	let title_edited = false;
 	let suggested_title = '';
 
+	// The reactive call below fires on any map_settings change, not just the centre
+	let last_center = '';
 	const set_title = debounce(async (lat: number, lon: number) => {
-		if (!browser || isNaN(lat) || isNaN(lon)) return;
+		if (!browser || isNaN(lat) || isNaN(lon) || `${lat},${lon}` === last_center) return;
+		last_center = `${lat},${lon}`;
 
 		const response = await fetch(
 			`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&addressdetails=0&zoom=12`
