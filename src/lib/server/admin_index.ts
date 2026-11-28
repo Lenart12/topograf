@@ -169,7 +169,7 @@ function schedule_nightly() {
     rebuild_index()
       .catch((e) => console.error('Admin index rebuild', e))
       .finally(schedule_nightly);
-  }, next.getTime() - Date.now());
+  }, next.getTime() - Date.now()).unref(); // A pending timer kept the server from exiting on SIGTERM
 }
 
 // At server start: rebuild now when there is no saved index or the last rebuild was missed
