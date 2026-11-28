@@ -58,7 +58,6 @@
 				weight: 2,
 				fillOpacity: 0.25
 			});
-			if (popups) polygon.bindPopup(() => popup(e));
 			layer.addLayer(polygon);
 		}
 		// Follows the filters; with nothing to show the view stays where it was
@@ -76,6 +75,38 @@
 		}).addTo(map);
 		layer = L.featureGroup().addTo(map);
 		map.setView([46.12, 14.82], 8); // Slovenia, until draw fits the footprints
+		// One popup listing every footprint under the click, not just the topmost one
+		layer.on('click', (ev) => {
+			if (!popups) return;
+			const [x, y] = proj4('EPSG:4326', 'EPSG:3794', [ev.latlng.lng, ev.latlng.lat]);
+			const hits = entries.filter((e) => e.bbox && e.bbox[0] <= x && x <= e.bbox[2] && e.bbox[1] <= y && y <= e.bbox[3]);
+			if (!hits.length) return; // Footprint edges are straight in lat/lon, so a click right on one can miss its bbox
+			const el = document.createElement('div');
+			el.className = 'space-y-2';
+			const p = L.popup().setLatLng(ev.latlng).setContent(el);
+			let i = 0;
+			const show = () => {
+				el.replaceChildren(popup(hits[i]));
+				if (hits.length > 1) {
+					const nav = el.appendChild(document.createElement('div'));
+					nav.className = 'flex items-center justify-between gap-2';
+					const step = (icon: string, d: number) => {
+						const b = nav.appendChild(document.createElement('button'));
+						b.appendChild(document.createElement('iconify-icon')).setAttribute('icon', icon);
+						b.className = 'btn-icon btn-icon-sm variant-filled-primary';
+						b.disabled = !hits[i + d];
+						// show() detaches the button, so Leaflet would no longer see the click as inside the popup and close it
+						b.onclick = (ev) => (ev.stopPropagation(), (i += d), show());
+					};
+					step('mdi:chevron-left', -1);
+					nav.appendChild(document.createElement('span')).textContent = `${i + 1} / ${hits.length}`;
+					step('mdi:chevron-right', 1);
+				}
+				p.update();
+			};
+			show();
+			p.openOn(map);
+		});
 		draw();
 	});
 	onDestroy(() => map?.remove());
