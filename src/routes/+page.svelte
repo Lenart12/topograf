@@ -5,14 +5,13 @@
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
-	import { control_points, control_points_json } from '$lib/control_points';
+	import { control_points } from '$lib/control_points';
 	import type { PageData } from './$types';
-	import { FormatMapCreateRequest } from '$lib/api/dto';
 	import { map_settings, base_request } from '$lib/map_settings';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
-	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
+	import CreateMap from '$lib/CreateMap.svelte';
 
 	export let data: PageData;
 
@@ -22,64 +21,6 @@
 	let slikal: FileList;
 	let slikad: FileList;
 	let reambulation_layers: FileList;
-	let create_map_progress_id: string;
-
-	let download_link: HTMLElement;
-
-	let get_map_promise: Promise<string>;
-	function get_map() {
-		get_map_promise = (async () => {
-			// Inside the promise, so a bad value shows as an error instead of failing silently
-			const fd = FormatMapCreateRequest({
-				...$base_request,
-				target_scale: $map_settings.target_scale,
-				edge_wgs84: $map_settings.edge_wgs84,
-				naslov1,
-				naslov2,
-				dodatno,
-				slikal: slikal ? slikal[0] : undefined,
-				slikad: slikad ? slikad[0] : undefined,
-				reambulation_layers,
-				control_points: control_points_json()
-			});
-
-			download_link.innerHTML = '';
-			const preflight = fetch('/api/create_map?preflight=true', {
-				method: 'POST',
-				body: fd
-			});
-
-			const pf_response = await preflight;
-			if (!pf_response.ok) {
-				const text = await pf_response.text();
-				throw new Error(text);
-			}
-			const pf_map_id = await pf_response.text();
-			create_map_progress_id = pf_map_id;
-
-			const request = fetch('/api/create_map', {
-				method: 'POST',
-				body: fd
-			});
-
-			const response = await request;
-			if (!response.ok) {
-				const text = await response.text();
-				throw new Error(text);
-			}
-
-			const map_id = await response.text();
-			if (pf_map_id !== map_id) {
-				console.error('Map ID mismatch', pf_map_id, map_id);
-			}
-			window.open(`/maps/${map_id}`, '_blank');
-
-			download_link.innerHTML = `<a class="btn variant-filled-primary" href="/maps/${map_id}" target="_blank">Odpri karto <iconify-icon icon="mdi:map-search"></iconify-icon></a>`;
-
-			return 'Karta je bila uspešno ustvarjena.';
-		})();
-	}
-
 	$: outside_border = $map_settings.inside_border === false;
 	const outside_border_text =
 		'Območje karte sega čez mejo DTK50 (rdeča črta). Premakni ga znotraj meje, da lahko ustvariš karto.';
@@ -174,10 +115,12 @@
 						on:confirmed_move={on_confirmed_move}
 					/>
 					{#if outside_border}
-						<p class="variant-soft-error p-2 mt-2 rounded-container-token">
-							<iconify-icon icon="material-symbols:error"></iconify-icon>
-							{outside_border_text}
-						</p>
+						<div class="variant-soft-warning p-4 mt-2 rounded-container-token text-center">
+							<p>
+								<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+								{outside_border_text}
+							</p>
+						</div>
 					{/if}
 				</div>
 			</div>
@@ -276,64 +219,17 @@
 				</Accordion>
 			</div>
 
-			<div class="pt-8">
-				<div class="flex justify-center w-100%">
-					<div bind:this={download_link}></div>
-				</div>
+			<div class="px-4 pt-8 space-y-4">
 				{#if outside_border}
-					<div class="variant-filled-error text-center mb-4">
-						<p>{outside_border_text}</p>
+					<div class="variant-soft-warning p-4 rounded-container-token text-center">
+						<p>
+							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+							{outside_border_text}
+						</p>
 					</div>
 				{/if}
-				{#if get_map_promise}
-					{#await get_map_promise}
-						<div class="flex justify-center">
-							<RequestProgressBar
-								request_type="create_map"
-								bind:progress_id={create_map_progress_id}
-							/>
-						</div>
-					{:then value}
-						<div class="variant-filled-info text-center">
-							<p>{value}</p>
-						</div>
-						<div class="flex justify-center w-100% mt-4">
-							<button
-								class="btn variant-filled-primary inline-block"
-								disabled={outside_border}
-								on:click={get_map}
-								>Ustvari novo karto <iconify-icon icon="mdi:map-plus"></iconify-icon></button
-							>
-						</div>
-					{:catch error}
-						<div class="variant-filled-error text-center">
-							<p>
-								<iconify-icon icon="material-symbols:error"></iconify-icon>Ups, prišlo je do napake.
-							</p>
-							<cite
-								><iconify-icon icon="material-symbols:chat-error-sharp"></iconify-icon>
-								{error.message}</cite
-							>
-						</div>
-						<div class="flex justify-center w-100% mt-4">
-							<button
-								class="btn variant-filled-primary inline-block"
-								disabled={outside_border}
-								on:click={get_map}
-								>Poskusi še enkrat <iconify-icon icon="mdi:map-plus"></iconify-icon></button
-							>
-						</div>
-					{/await}
-				{:else}
-					<div class="flex justify-center w-100%">
-						<button
-							class="btn variant-filled-primary inline-block"
-							disabled={outside_border}
-							on:click={get_map}
-							>Ustvari karto <iconify-icon icon="mdi:map-plus"></iconify-icon></button
-						>
-					</div>
-				{/if}
+
+				<CreateMap {naslov1} {naslov2} {dodatno} {slikal} {slikad} {reambulation_layers} />
 			</div>
 		</div>
 	</div>
