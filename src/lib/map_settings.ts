@@ -29,6 +29,9 @@ export const map_settings = writable({
   box_corner: 'se' as BoxCorner // where the markings box goes in the full page layout
 });
 
+// Reambulation layers drawn over the raster. Files, so kept out of map_settings and the requests derived from it
+export const reambulation_layers = writable<FileList | undefined>();
+
 // Fields every map request (preview, reambulation, create) shares
 export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
   const [long, short] = s.velikost === 'custom' ? [0, 0] : PAPER[s.velikost];

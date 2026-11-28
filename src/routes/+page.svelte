@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import proj4 from '$lib/proj';
 	import { show_files } from '$lib';
 	import { debounce } from 'ts-debounce';
@@ -10,20 +10,21 @@
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { control_points, import_cps } from '$lib/control_points';
 	import type { PageData } from './$types';
-	import { map_settings, base_request, grid_margin_m, PAPER } from '$lib/map_settings';
+	import {
+		map_settings,
+		base_request,
+		grid_margin_m,
+		PAPER,
+		reambulation_layers
+	} from '$lib/map_settings';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
 	import CreateMap from '$lib/CreateMap.svelte';
+	import { markings, request_key } from '$lib/markings';
 
 	export let data: PageData;
 
-	let naslov1: string = 'Karta za orientacijo';
-	let naslov2: string = '';
-	let dodatno: string = 'Izdelal RJŠ za potrebe orientacije. Karta ni bila reambulirana.';
-	let slikal: FileList;
-	let slikad: FileList;
-	let reambulation_layers: FileList;
 	$: outside_border = $map_settings.inside_border === false;
 	const outside_border_text =
 		'Območje karte sega čez mejo DTK50 (rdeča črta). Premakni ga znotraj meje, da lahko ustvariš karto.';
@@ -47,10 +48,19 @@
 		}
 
 		if (title_edited) return;
-		naslov1 = suggested_title;
-		naslov2 = 'Karta za orientacijo';
+		$markings = { ...$markings, naslov1: suggested_title, naslov2: 'Karta za orientacijo' };
 	}, 500);
 	$: set_title($map_settings.map_center_n, $map_settings.map_center_e);
+
+	// The source map info goes once the settings no longer match it. The snapshot waits for the files and for
+	// CoordSelector to draw the area, which can come later
+	let source_key = '';
+	let prefill_loaded = false;
+	const snapshot = (key: string, loaded: boolean) => {
+		if (loaded && !source_key && !isNaN($map_settings.map_w)) source_key = key;
+	};
+	$: snapshot($request_key, prefill_loaded);
+	$: source_stale = source_key !== '' && $request_key !== source_key;
 
 	// Editing a map (?from=<id>) starts from all of its settings and uploads
 	onMount(async () => {
@@ -60,7 +70,10 @@
 		const paper = (Object.keys(PAPER) as (keyof typeof PAPER)[]).find(
 			(k) => PAPER[k][0] === Math.max(w, h) && PAPER[k][1] === Math.min(w, h)
 		);
-		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(p.map_w + p.map_e) / 2, (p.map_s + p.map_n) / 2]);
+		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [
+			(p.map_w + p.map_e) / 2,
+			(p.map_s + p.map_n) / 2
+		]);
 		$map_settings = {
 			...$map_settings,
 			velikost: paper ?? 'custom',
@@ -80,9 +93,7 @@
 			box_corner: p.box_corner
 		};
 		title_edited = true; // Moving the centre must not replace the titles with a suggestion
-		naslov1 = p.naslov1;
-		naslov2 = p.naslov2;
-		dodatno = p.dodatno;
+		$markings = { ...$markings, naslov1: p.naslov1, naslov2: p.naslov2, dodatno: p.dodatno };
 		import_cps(p.control_points);
 
 		const files: Record<string, DataTransfer> = {};
@@ -90,9 +101,14 @@
 			const blob = await (await fetch(url)).blob();
 			(files[key] ??= new DataTransfer()).items.add(new File([blob], name));
 		}
-		if (files.slikal) slikal = files.slikal.files;
-		if (files.slikad) slikad = files.slikad.files;
-		if (files.reambulation_layers) reambulation_layers = files.reambulation_layers.files;
+		$markings = {
+			...$markings,
+			slikal: files.slikal?.files,
+			slikad: files.slikad?.files
+		};
+		$reambulation_layers = files.reambulation_layers?.files;
+		await tick();
+		prefill_loaded = true;
 	});
 
 	let ask_before_moving: boolean;
@@ -143,21 +159,21 @@
 
 			<div class="px-4 mt-4">
 				<Instructions />
-				{#if data.prefill}
+				{#if data.prefill && !source_stale}
 					<div class="variant-soft-primary p-4 mt-2 rounded-container-token">
 						<p>
 							Nastavitve so prevzete s <a class="anchor" href="/maps/{data.prefill.id}">karte</a>.
 							Ob spremembah se ustvari nova karta, obstoječa ostane.
 						</p>
 					</div>
-					{#if data.prefill.lost.length}
-						<div class="variant-soft-warning p-4 mt-2 rounded-container-token">
-							<p>
-								<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-								Ni več shranjeno, naloži znova: {data.prefill.lost.join(', ')}.
-							</p>
-						</div>
-					{/if}
+				{/if}
+				{#if data.prefill?.lost.length}
+					<div class="variant-soft-warning p-4 mt-2 rounded-container-token">
+						<p>
+							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+							Ni več shranjeno, naloži znova: {data.prefill.lost.join(', ')}.
+						</p>
+					</div>
 				{/if}
 				<div class="mt-2">
 					<CoordSelector
@@ -200,13 +216,13 @@
 							<div>
 								<label for="naslov1">
 									<span> Naslov prva vrstica </span>
-									{#if title_edited && suggested_title && !naslov1.includes(suggested_title)}
+									{#if title_edited && suggested_title && !$markings.naslov1.includes(suggested_title)}
 										<span>
 											- Predlagan naslov: {suggested_title}
 											<button
 												class="btn p-0 variant-filled-surface"
 												on:click={() => {
-													naslov1 = suggested_title;
+													$markings.naslov1 = suggested_title;
 													title_edited = false;
 												}}
 											>
@@ -221,7 +237,7 @@
 									id="naslov1"
 									maxlength="30"
 									type="text"
-									bind:value={naslov1}
+									bind:value={$markings.naslov1}
 									on:input={() => {
 										title_edited = true;
 									}}
@@ -235,7 +251,7 @@
 									id="naslov2"
 									maxlength="30"
 									type="text"
-									bind:value={naslov2}
+									bind:value={$markings.naslov2}
 									on:input={() => {
 										title_edited = true;
 									}}
@@ -247,7 +263,13 @@
 								<label for="dodatno"
 									>Dodatna vrstica (Tretja vrstica v desnem stolpcu na ustvarjeni karti)</label
 								>
-								<input class="input" id="dodatno" type="text" maxlength="70" bind:value={dodatno} />
+								<input
+									class="input"
+									id="dodatno"
+									type="text"
+									maxlength="70"
+									bind:value={$markings.dodatno}
+								/>
 							</div>
 							<br />
 							<h4 class="h4">Slike</h4>
@@ -258,8 +280,8 @@
 									id="slikal"
 									type="file"
 									accept="image/png, image/jpeg"
-									bind:files={slikal}
-									use:show_files={slikal}
+									bind:files={$markings.slikal}
+									use:show_files={$markings.slikal}
 								/>
 							</div>
 
@@ -270,15 +292,15 @@
 									id="slikad"
 									type="file"
 									accept="image/png, image/jpeg"
-									bind:files={slikad}
-									use:show_files={slikad}
+									bind:files={$markings.slikad}
+									use:show_files={$markings.slikad}
 								/>
 							</div>
 						</svelte:fragment>
 					</AccordionItem>
 					<AdvancedSettings />
-					<Reambulation bind:reambulation_layers />
-					<ControlPoints {naslov1} bind:preview_correct bind:clear_preview={clear_map_preview} />
+					<Reambulation />
+					<ControlPoints bind:preview_correct bind:clear_preview={clear_map_preview} />
 				</Accordion>
 			</div>
 
@@ -292,7 +314,7 @@
 					</div>
 				{/if}
 
-				<CreateMap {naslov1} {naslov2} {dodatno} {slikal} {slikad} {reambulation_layers} />
+				<CreateMap />
 			</div>
 		</div>
 	</div>

@@ -5,6 +5,7 @@
 	import MapPreview from '$lib/MapPreview.svelte';
 	import { get_cp_name } from '$lib';
 	import { map_settings } from '$lib/map_settings';
+	import { markings } from '$lib/markings';
 	import proj4 from '$lib/proj';
 	import type { ControlPointsConfig } from '$lib/api/dto';
 	import {
@@ -19,7 +20,6 @@
 
 	export let preview_correct: boolean;
 	export let clear_preview: () => void;
-	export let naslov1: string;
 
 	let update_preview: () => Promise<void>;
 
@@ -437,7 +437,7 @@
 							const url = URL.createObjectURL(blob);
 							const a = document.createElement('a');
 							a.href = url;
-							a.download = `kt_${naslov1.replace(/[^a-zA-Z0-9À-ž]/gi, '_')}.json`;
+							a.download = `kt_${$markings.naslov1.replace(/[^a-zA-Z0-9À-ž]/gi, '_')}.json`;
 							a.click();
 							URL.revokeObjectURL(url);
 						}}

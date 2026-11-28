@@ -1,61 +1,23 @@
 <script lang="ts">
 	import { FormatMapCreateRequest } from '$lib/api/dto';
-	import { control_points, control_points_json, cp_settings } from '$lib/control_points';
-	import { map_settings, base_request } from '$lib/map_settings';
+	import { control_points_json } from '$lib/control_points';
+	import { markings, request_key } from '$lib/markings';
+	import { map_settings, base_request, reambulation_layers } from '$lib/map_settings';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 
-	export let naslov1: string;
-	export let naslov2: string;
-	export let dodatno: string;
-	export let slikal: FileList;
-	export let slikad: FileList;
-	export let reambulation_layers: FileList;
-
 	let create_map_progress_id: string;
-
-	// What a map request is made of, to tell when the created map no longer matches the settings.
-	// Files by name, size and date, the map id on the server hashes their content instead.
-	const file_key = (f?: File) => f && [f.name, f.size, f.lastModified];
-	function request_key(..._dependencies: unknown[]) {
-		return JSON.stringify([
-			$base_request,
-			$map_settings.target_scale,
-			$map_settings.edge_wgs84,
-			$map_settings.layout,
-			$map_settings.box_corner,
-			naslov1,
-			naslov2,
-			dodatno,
-			file_key(slikal?.[0]),
-			file_key(slikad?.[0]),
-			[...(reambulation_layers ?? [])].map(file_key),
-			control_points_json()
-		]);
-	}
-	$: current_key = request_key(
-		$base_request,
-		$map_settings,
-		naslov1,
-		naslov2,
-		dodatno,
-		slikal,
-		slikad,
-		reambulation_layers,
-		$control_points,
-		$cp_settings
-	);
 
 	let creating = false;
 	let create_error = '';
 	let created_map_id = '';
 	let created_key = '';
 	let created_at = '';
-	$: stale = created_map_id !== '' && current_key !== created_key;
+	$: stale = created_map_id !== '' && $request_key !== created_key;
 
 	async function get_map() {
 		creating = true;
 		create_error = '';
-		const key = current_key; // Changes made while the map is being made leave it stale
+		const key = $request_key; // Changes made while the map is being made leave it stale
 		try {
 			const fd = FormatMapCreateRequest({
 				...$base_request,
@@ -63,12 +25,12 @@
 				edge_wgs84: $map_settings.edge_wgs84,
 				layout: $map_settings.layout,
 				box_corner: $map_settings.box_corner,
-				naslov1,
-				naslov2,
-				dodatno,
-				slikal: slikal ? slikal[0] : undefined,
-				slikad: slikad ? slikad[0] : undefined,
-				reambulation_layers,
+				naslov1: $markings.naslov1,
+				naslov2: $markings.naslov2,
+				dodatno: $markings.dodatno,
+				slikal: $markings.slikal?.[0],
+				slikad: $markings.slikad?.[0],
+				reambulation_layers: $reambulation_layers,
 				control_points: control_points_json()
 			});
 
