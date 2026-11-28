@@ -14,6 +14,7 @@
 	} from '$lib/map_settings';
 	import FileInput from '$lib/FileInput.svelte';
 	import proj4 from '$lib/proj';
+	import { reambulation_placed } from '$lib/reambulation';
 
 	let progress_id: string;
 	let download: { url: string; name: string } | undefined;
@@ -26,44 +27,8 @@
 		get_reambulation_layers_promise = undefined;
 	}
 
-	const stem = (f: File) => f.name.replace(/\.[^.]+$/, '');
 	const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
-
-	// Area of one layer image: from its name "name-W_S_E_N", as the downloaded layers are, else from its world file
-	// and image size. Bounds in the name win, as in get_transform_for_image in raster.py
-	async function image_bounds(img: File, files: File[]) {
-		const bounds = stem(img).split('-').pop()!.split('_').map(Number);
-		if (bounds.length === 4 && bounds.every(Number.isFinite)) return bounds;
-		const pgw = files.find((f) => f.name.endsWith('.pgw') && stem(f) === stem(img));
-		if (!pgw) return;
-		const t = (await pgw.text()).trim().split(/\s+/).map(Number);
-		if (t.length < 6 || !t.every(Number.isFinite)) return;
-		const [a, d, b, e, c, f] = t;
-		const { width, height } = await createImageBitmap(img);
-		// C, F is the top-left pixel centre. Bounding box of the corners, the layer can be rotated
-		const corners = [0, width].flatMap((x) =>
-			[0, height].map((y) => [a * (x - 0.5) + b * (y - 0.5) + c, d * (x - 0.5) + e * (y - 0.5) + f])
-		);
-		const xs = corners.map((p) => p[0]);
-		const ys = corners.map((p) => p[1]);
-		return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-	}
-
-	async function layer_areas(list: FileList | undefined) {
-		const files = [...(list ?? [])];
-		const areas = new Map<File, number[]>();
-		for (const img of files.filter((f) => !f.name.endsWith('.pgw'))) {
-			const bounds = await image_bounds(img, files).catch(() => undefined); // An image the browser can't read
-			if (bounds) areas.set(img, bounds);
-		}
-		return areas;
-	}
-	let areas = new Map<File, number[]>();
-	function load_areas(files: FileList | undefined) {
-		// A slower read for files already replaced must not win
-		layer_areas(files).then((a) => files === $reambulation_layers && (areas = a));
-	}
-	$: load_areas($reambulation_layers);
+	$: areas = new Map($reambulation_placed.map((l) => [l.file, l.bounds]));
 	$: area = [$map_settings.map_w, $map_settings.map_s, $map_settings.map_e, $map_settings.map_n];
 
 	// Where the last move put the map, warned about while the map stays there but the area differs

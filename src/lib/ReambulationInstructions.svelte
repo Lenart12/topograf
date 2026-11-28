@@ -77,13 +77,20 @@
 						Koordinate so v sistemu D96/TM (EPSG:3794). Sloj ima lahko drugačno velikost in območje
 						kot karta. Uporabi se samo del, ki pade na karto.
 					</p>
+					<p class="mt-2">
+						Naloženi sloji se pokažejo na zemljevidu za izbiro območja (modra črtkana obroba) in v
+						predogledu. Natančen položaj preveriš v predogledu, saj se podloga OpenTopoMap od DTK
+						lahko razlikuje za nekaj deset metrov. Na karti sta mreža in lidar senčenje narisana čez
+						sloje, v predogledu pa pod njimi.
+					</p>
 				</div>
 
 				<div>
 					<h4 class="h4">Več slojev</h4>
 					<p>
-						Naložiš lahko več slojev hkrati. Na karto se naslikajo po abecednem vrstnem redu imen
-						datotek, zadnji je na vrhu.
+						Naložiš lahko več slojev hkrati, z + jih dodaš še več, z
+						<iconify-icon icon="mdi:close"></iconify-icon> pa posameznega odstraniš. Na karto se naslikajo
+						po abecednem vrstnem redu imen datotek, zadnji je na vrhu.
 					</p>
 				</div>
 

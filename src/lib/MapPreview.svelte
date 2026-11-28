@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Map, LatLngTuple, Marker, Polyline } from 'leaflet';
+	import type { Map, LatLngTuple, Layer, Marker, Polyline } from 'leaflet';
 	import LeafletMap from './LeafletMap.svelte';
 	import CpMarker from './CpMarker.svelte';
 	import type { GetMapOptions } from './types';
@@ -8,6 +8,7 @@
 	import { onDestroy } from 'svelte';
 	import RequestProgressBar from './RequestProgressBar.svelte';
 	import { map_settings, base_request } from './map_settings';
+	import { layer_overlay, reambulation_placed, type ReambulationLayer } from './reambulation';
 	import {
 		control_points,
 		cp_settings,
@@ -146,6 +147,21 @@
 
 	$: sync_cps($control_points, $cp_settings.center_dot);
 
+	// Uploaded reambulation layers over the preview raster and under the control point lines, cut to the previewed
+	// area as on the map. Drawn here instead of in the preview image, so changing them needs no new preview
+	let overlays: Layer[] = [];
+	function sync_reambulation(layers: ReambulationLayer[]) {
+		if (!L || !map) return;
+		overlays.forEach((o) => o.remove());
+		overlays = [];
+		if (!_map_w) return; // No preview shown
+		const area = [_map_w, _map_s, _map_e, _map_n];
+		overlays = layers.map((l) =>
+			layer_overlay(L, l, ([e, n]) => [n, e], 'reambulation', { clip: area }).addTo(map)
+		);
+	}
+	$: sync_reambulation($reambulation_placed);
+
 	onDestroy(() => {
 		cp_layers.forEach(remove_cp_layers);
 		cp_layers.clear();
@@ -212,7 +228,7 @@
 				[req.map_s, req.map_e]
 			]);
 
-			L.imageOverlay(raster_url, map_bounds).addTo(map);
+			L.imageOverlay(raster_url, map_bounds, { pane: 'raster' }).addTo(map);
 			map.setMaxBounds(map_bounds.pad(0.1));
 			map.fitBounds(map_bounds);
 			map.setView([(req.map_n + req.map_s) / 2, (req.map_w + req.map_e) / 2]);
@@ -237,6 +253,7 @@
 			_epsg = req.epsg;
 
 			sync_cps($control_points, $cp_settings.center_dot);
+			sync_reambulation($reambulation_placed);
 			console.log('update_raster end', src);
 		})();
 
@@ -298,6 +315,9 @@
 	const on_map_ready = async () => {
 		console.log('on_map_ready');
 		console.log('bounds', map_w, map_s, map_e, map_n);
+		// Raster, then reambulation layers, both under the control point lines in the overlay pane
+		map.createPane('raster').style.zIndex = '350';
+		map.createPane('reambulation').style.zIndex = '375';
 
 		L.marker([0, 0], {
 			icon: L.divIcon({

@@ -1,10 +1,16 @@
 <script lang="ts">
-	import type { LatLngExpression, Map, Marker, Polygon } from 'leaflet';
+	import type { LatLngExpression, Layer, Map, Marker, Polygon } from 'leaflet';
 	import { booleanContains } from '@turf/boolean-contains';
 	import proj4 from '$lib/proj';
 	import * as dtk50 from '$lib/dtk50_borders';
 	import LeafletMap from './LeafletMap.svelte';
 	import { createEventDispatcher } from 'svelte';
+	import {
+		layer_overlay,
+		reambulation_placed,
+		to_d96,
+		type ReambulationLayer
+	} from '$lib/reambulation';
 
 	export let map_center_e: number;
 	export let map_center_n: number;
@@ -49,8 +55,42 @@
 		return true;
 	};
 
+	// Uploaded reambulation layers over the tiles, below the borders and the map area, each with a dashed outline
+	const LAYER_GRID = 4;
+	let overlays: Layer[] = [];
+	function sync_reambulation(layers: ReambulationLayer[]) {
+		if (!map?.getPane('reambulation')) return;
+		overlays.forEach((o) => o.remove());
+		const to_latlng = (p: number[]) =>
+			proj4('EPSG:3794', 'EPSG:4326', p).reverse() as LatLngExpression;
+		overlays = layers.flatMap((l) => {
+			const { width: w, height: h, t } = l;
+			// Edge points at the grid steps, so the outline follows the image's triangles
+			const steps = [...Array(LAYER_GRID).keys()].map((k) => k / LAYER_GRID);
+			const outline = [
+				...steps.map((k) => [k * w, 0]),
+				...steps.map((k) => [w, k * h]),
+				...steps.map((k) => [w - k * w, h]),
+				...steps.map((k) => [0, h - k * h])
+			].map(([x, y]) => to_latlng(to_d96(t, x, y)));
+			return [
+				layer_overlay(L, l, to_latlng, 'reambulation', { grid: LAYER_GRID }).addTo(map),
+				L.polygon(outline, {
+					color: '#2563eb',
+					weight: 2,
+					dashArray: '6 4',
+					fill: false,
+					interactive: false
+				}).addTo(map)
+			];
+		});
+	}
+	$: sync_reambulation($reambulation_placed);
+
 	const on_map_ready = async () => {
 		map.setView([45.7962, 14.3632], 14);
+		map.createPane('reambulation').style.zIndex = '350';
+		sync_reambulation($reambulation_placed);
 
 		// L.tileLayer('https://maps.komelt.dev/DTK_25/tiles/png/{z}/{y}/{x}.png', {
 		L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
