@@ -61,6 +61,9 @@
 			if (popups) polygon.bindPopup(() => popup(e));
 			layer.addLayer(polygon);
 		}
+		// Follows the filters; with nothing to show the view stays where it was
+		const bounds = layer.getBounds();
+		if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20], maxZoom: 14 });
 	}
 	$: draw(entries);
 
@@ -72,10 +75,8 @@
 			attribution: 'Map data: &copy; <a href="https://www.opentopomap.org">OpenTopoMap</a> contributors'
 		}).addTo(map);
 		layer = L.featureGroup().addTo(map);
+		map.setView([46.12, 14.82], 8); // Slovenia, until draw fits the footprints
 		draw();
-		const bounds = layer.getBounds();
-		if (bounds.isValid()) map.fitBounds(bounds, { padding: [20, 20], maxZoom: 14 });
-		else map.setView([46.12, 14.82], 8); // Slovenia
 	});
 	onDestroy(() => map?.remove());
 </script>
