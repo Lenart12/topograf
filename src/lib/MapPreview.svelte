@@ -309,7 +309,8 @@
 	let map_options: GetMapOptions = (L) => ({
 		crs: L.CRS.Simple,
 		minZoom: -5,
-		maxZoom: 1
+		maxZoom: 1,
+		zoomSnap: 0 // So the preview fills the map instead of dropping to the next whole zoom
 	});
 
 	const on_map_ready = async () => {
