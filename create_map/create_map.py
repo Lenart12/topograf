@@ -16,7 +16,7 @@ import pyproj
 import pyproj.enums
 import rasterio.plot
 import rasterio.transform
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pygeomag import GeoMag
 import common
 import dto
@@ -741,6 +741,33 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
     pt.step(1)
     return map_img, grid_rect, kept_layers
 
+def sheets_thumbnail(sheets):
+    """Sheet 1's page thumbnail, the further sheets' pages over its bottom half, side by side and numbered"""
+    base = sheets[0]
+    if len(sheets) == 1:
+        return base
+    W, H = base.size
+    margin = round(W * 0.025)
+    slot_w = (W - margin * len(sheets)) / (len(sheets) - 1)
+    slot_h = H / 2 - margin
+    font = ImageFont.load_default(max(14, round(W * 0.022)))
+    out = base.convert('RGBA')
+    for i, sheet in enumerate(sheets[1:]):
+        inset = sheet.copy()
+        inset.thumbnail((int(slot_w), int(slot_h)), Image.Resampling.LANCZOS)
+        x = round(margin + i * (slot_w + margin) + (slot_w - inset.width) / 2)
+        y = H - margin - inset.height
+        shadow = Image.new('RGBA', out.size, (0, 0, 0, 0))
+        ImageDraw.Draw(shadow).rectangle((x + 3, y + 4, x + inset.width + 3, y + inset.height + 4), fill=(0, 0, 0, 140))
+        out.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(5)))
+        out.paste(inset, (x, y))
+        draw = ImageDraw.Draw(out)
+        draw.rectangle((x - 1, y - 1, x + inset.width, y + inset.height), outline='black', width=2)
+        l, t, r, b = draw.textbbox((x + 8, y + 6), str(i + 2), font=font)
+        draw.rectangle((l - 5, t - 3, r + 5, b + 3), fill='black')
+        draw.text((x + 8, y + 6), str(i + 2), fill='white', font=font)
+    return out.convert('RGB')
+
 def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # Temp folder
     output_file = os.path.join(get_cache_dir(f'maps/{r.id}'), 'map.pdf')
@@ -771,14 +798,14 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     n = len(sheets)
     pages = []  # (png file, map size in px, grid rect, bounds) per sheet
     kept_layers = []  # per sheet
+    thumbnails = []  # per sheet, 1024 px
     for k, sheet in enumerate(sheets):
         sheet_pt = pt.sub(0.85 * k / n, 0.85 * (k + 1) / n, f'List {k + 1}/{n}: ' if n > 1 else '')
         map_img, grid_rect, layers = render_sheet(sheet, k, n, inputs_dir, sheet_pt.sub(0, 0.9))
         kept_layers.append(layers)
-        if k == 0:
-            pt.msg('Izdelava predogleda karte')
-            thumbnail = map_img.copy()
-            thumbnail.thumbnail((1024, 1024))
+        sheet_pt.msg('Izdelava predogleda karte')
+        thumbnails.append(map_img.copy())
+        thumbnails[-1].thumbnail((1024, 1024))
         sheet_pt.msg('Optimizacija karte')
         tf = tempfile.TemporaryFile()
         map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI)) # optimize=True took 4x longer for 1-2 % smaller
@@ -788,6 +815,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         sheet_pt.step(1)
 
     logger.info(f'Saving map to: {output_file}')
+    thumbnail = sheets_thumbnail(thumbnails)
     write_atomic(output_thumbnail, lambda f: thumbnail.save(f, format='webp'))
 
     if len(r.control_points.cps) > 0 and r.control_points.cp_report:

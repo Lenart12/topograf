@@ -6,12 +6,12 @@
 </script>
 
 <script lang="ts">
-	// Over a map's thumbnail (in a relative box), which only shows sheet 1
+	// Over a map's thumbnail (in a relative box)
 	export let count: number | undefined;
 </script>
 
 {#if count && count > 1}
-	<span class={BADGE_CLASS} title="Predogled kaže list 1">
+	<span class={BADGE_CLASS}>
 		<iconify-icon icon="mdi:file-multiple"></iconify-icon>{sheets_label(count)}
 	</span>
 {/if}
