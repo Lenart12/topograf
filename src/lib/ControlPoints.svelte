@@ -5,18 +5,19 @@
 	import MapPreview from '$lib/MapPreview.svelte';
 	import SheetField from '$lib/SheetField.svelte';
 	import { get_cp_name } from '$lib';
-	import { base_request, map_settings } from '$lib/map_settings';
+	import { sheet_requests } from '$lib/map_settings';
+	import { active_sheet, sheets } from '$lib/sheets';
 	import { markings } from '$lib/markings';
-	import proj4 from '$lib/proj';
-	import type { ControlPointsConfig } from '$lib/api/dto';
 	import {
 		control_points,
 		cp_settings,
-		import_cps,
 		swap_cp,
 		remove_cp,
 		clear_cps,
-		control_points_json
+		control_points_json,
+		import_cps_file,
+		type ControlPointsFile,
+		sheet_range
 	} from '$lib/control_points';
 
 	export let preview_correct: boolean;
@@ -24,13 +25,21 @@
 
 	let update_preview: () => Promise<void>;
 
-	$: cps_outside = $control_points.filter(
-		({ options: { e, n } }) =>
-			e < $base_request.map_w ||
-			e > $base_request.map_e ||
-			n < $base_request.map_s ||
-			n > $base_request.map_n
+	$: cps_outside = $control_points.filter(({ options: { e, n } }) =>
+		$sheet_requests.every((r) => e < r.map_w || e > r.map_e || n < r.map_s || n > r.map_n)
 	).length;
+
+	// The points the active sheet draws, all by default
+	$: range = sheet_range($sheets[$active_sheet].cp_range, $control_points.length) ?? [
+		0,
+		$control_points.length - 1
+	];
+	function set_range(end: 0 | 1, e: Event) {
+		const r: [number, number] = [range[0], range[1]];
+		r[end] = Number((e.target as HTMLSelectElement).value);
+		if (r[0] > r[1]) r[1 - end] = r[end];
+		$sheets[$active_sheet].cp_range = sheet_range(r, $control_points.length);
+	}
 
 	let import_error = '';
 	async function load_cps_json(event: Event) {
@@ -40,7 +49,7 @@
 		if (!file) return;
 
 		import_error = '';
-		let json: ControlPointsConfig;
+		let json: ControlPointsFile;
 		try {
 			json = JSON.parse(await file.text());
 			if (!Array.isArray(json.cps)) throw new Error('manjka seznam točk (cps)');
@@ -49,13 +58,7 @@
 			return;
 		}
 
-		if (json.bounds) {
-			// Centre the area on the imported one, its size follows the current paper and scale
-			const [w, s, e, n] = json.bounds;
-			const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (s + n) / 2]);
-			$map_settings = { ...$map_settings, map_center_n: lat, map_center_e: lon };
-		}
-		import_cps(json);
+		import_cps_file(json);
 
 		if (json.bounds) {
 			await tick();
@@ -283,6 +286,52 @@
 									>Nastavi vsem <iconify-icon icon="mdi:check-all"></iconify-icon>
 								</button>
 							</div>
+
+							{#if $sheets.length > 1}
+								<hr class="!border-t-2" />
+
+								<h5 class="h5">
+									Večlistna karta <iconify-icon icon="mdi:file-multiple"></iconify-icon>
+								</h5>
+
+								<!-- The range needs points to choose from, the hint applies before them too -->
+								<div
+									class="flex flex-row flex-wrap gap-2 items-center"
+									class:hidden={$control_points.length === 0}
+								>
+									<span>Točke na listu {$active_sheet + 1}: od</span>
+									<select
+										class="select variant-soft p-1 w-auto input"
+										aria-label="Prva točka na listu"
+										on:change={(e) => set_range(0, e)}
+									>
+										<!-- selected on each option: rebuilt options would otherwise show the first one inserted -->
+										{#each $control_points as cp, i (cp.id)}
+											<option value={i} selected={i === range[0]}
+												>{get_cp_name(cp, $control_points)}</option
+											>
+										{/each}
+									</select>
+									<span>do</span>
+									<select
+										class="select variant-soft p-1 w-auto input"
+										aria-label="Zadnja točka na listu"
+										on:change={(e) => set_range(1, e)}
+									>
+										<!-- selected on each option: rebuilt options would otherwise show the first one inserted -->
+										{#each $control_points as cp, i (cp.id)}
+											<option value={i} selected={i === range[1]}
+												>{get_cp_name(cp, $control_points)}</option
+											>
+										{/each}
+									</select>
+								</div>
+								<p class="text-sm opacity-70">
+									Kontrolne točke, njihov položaj in vrstni red so skupni vsem listom. Na listu {$active_sheet +
+										1} se nariše del proge, izbran zgoraj (privzeto vsa proga). Ime, vrsto in barve točke
+									lahko spremeniš samo na tem listu, drugi listi pa ostanejo nespremenjeni.
+								</p>
+							{/if}
 						</div>
 					</svelte:fragment>
 				</AccordionItem>
@@ -315,7 +364,14 @@
 							<svelte:fragment slot="summary">
 								<div class="flex justify-between flex-wrap">
 									<SheetField name="control_points" item={cp.id} link={false}>
-										<h4 slot="label" class="h4 whitespace-nowrap">
+										<h4
+											slot="label"
+											class="h4 whitespace-nowrap"
+											class:opacity-40={i < range[0] || i > range[1]}
+											title={i < range[0] || i > range[1]
+												? `Na listu ${$active_sheet + 1} se ne nariše`
+												: undefined}
+										>
 											<span style:color="gray">#{cp.id}</span>
 											{get_cp_name(cp, $control_points)}
 											<iconify-icon icon="mdi:map-marker"></iconify-icon>
@@ -478,12 +534,12 @@
 					<button
 						class="btn variant-filled-primary"
 						on:click={() => {
-							const json = control_points_json([
-								$base_request.map_w,
-								$base_request.map_s,
-								$base_request.map_e,
-								$base_request.map_n
-							]);
+							const json = control_points_json(
+								$sheet_requests.map((r, j) => ({
+									bounds: [r.map_w, r.map_s, r.map_e, r.map_n],
+									cp_range: $sheets[j].cp_range
+								}))
+							);
 							const blob = new Blob([json], { type: 'application/json' });
 							const url = URL.createObjectURL(blob);
 							const a = document.createElement('a');

@@ -3,44 +3,39 @@
 	import LeafletMap from './LeafletMap.svelte';
 	import CpMarker from './CpMarker.svelte';
 	import type { GetMapOptions } from './types';
-	import { FormatMapPreviewRequest, type RasterType } from './api/dto';
+	import { FormatMapPreviewRequest } from './api/dto';
 	import { get_cp_name } from '$lib';
 	import { onDestroy } from 'svelte';
+	import { get } from 'svelte/store';
 	import RequestProgressBar from './RequestProgressBar.svelte';
-	import { map_settings, base_request, inside_border } from './map_settings';
-	import { layer_overlay, reambulation_placed, type ReambulationLayer } from './reambulation';
+	import { map_settings, inside_border, sheet_requests } from './map_settings';
+	import { layer_overlay, sheet_layers_placed, type ReambulationLayer } from './reambulation';
 	import {
 		control_points,
 		cp_settings,
 		add_default_cp,
 		move_cp,
+		sheet_range,
 		type ControlPoint
 	} from './control_points';
+	import { active_sheet, MAX_SHEETS, sheets } from './sheets';
 
-	let map_w: number;
-	let map_s: number;
-	let map_e: number;
-	let map_n: number;
-	let epsg: string;
-	let raster_type: RasterType;
-	let zoom_adjust: number;
-	let pas_mix: number;
-	$: ({ map_w, map_s, map_e, map_n, epsg, raster_type, zoom_adjust, pas_mix } = $base_request);
 	export let preview_correct: boolean;
 
 	export let clear_preview: () => void;
 	export let update_preview: () => Promise<void>;
 
-	let _map_w: number;
-	let _map_s: number;
-	let _map_e: number;
-	let _map_n: number;
-	let _epsg: string;
-	let _raster_type: RasterType;
-	let _zoom_adjust: number;
-	let _pas_mix: number;
-
-	$: preview_correct = _map_w === map_w && _map_s === map_s && _map_e === map_e && _map_n === map_n;
+	// Every sheet's raster in its own place, so the whole course is planned in one view. A changed area needs a new
+	// preview (asked for, points may end up outside), a changed raster only refreshes it
+	const areas_of = (rs: typeof $sheet_requests) =>
+		rs.map((r) => [r.map_w, r.map_s, r.map_e, r.map_n]);
+	const raster_of = (rs: typeof $sheet_requests) =>
+		JSON.stringify(rs.map((r) => [r.raster_type, r.zoom_adjust, r.pas_mix, r.epsg]));
+	let previewed_areas: number[][] = []; // Empty while no preview is shown
+	let previewed_raster = '';
+	$: areas_key = JSON.stringify(areas_of($sheet_requests));
+	$: raster_key = raster_of($sheet_requests);
+	$: preview_correct = previewed_areas.length > 0 && JSON.stringify(previewed_areas) === areas_key;
 
 	let preview_promise: Promise<void> | undefined;
 	let initial_text: HTMLDivElement;
@@ -94,8 +89,12 @@
 		return (Math.atan2(dy, dx) * 180) / Math.PI + 90;
 	}
 
-	function sync_cps(cps: ControlPoint[], center_dot: boolean) {
+	// Points and lines the active sheet does not draw (outside its range) are muted
+	const MUTED = 0.3;
+	function sync_cps(cps: ControlPoint[], center_dot: boolean, range?: [number, number]) {
 		if (!L || !map) return;
+		const [first, last] = range ?? [0, cps.length - 1];
+		const in_range = (i: number) => first <= i && i <= last;
 
 		for (const [id, layers] of cp_layers) {
 			if (!cps.some((cp) => cp.id === id)) {
@@ -113,6 +112,7 @@
 			}
 			const { marker, view } = layers;
 			if (!map.hasLayer(marker)) marker.addTo(map);
+			marker.setOpacity(in_range(i) ? 1 : MUTED);
 			const latlng = marker.getLatLng();
 			if (latlng.lat !== cp.options.n || latlng.lng !== cp.options.e) {
 				marker.setLatLng([cp.options.n, cp.options.e]);
@@ -134,9 +134,10 @@
 			const line_to = [next_cp.options.n, next_cp.options.e] as LatLngTuple;
 			// Lines to or from skipped points are not printed, show them faded
 			const skipped = cp.options.kind === 'skip' || next_cp.options.kind === 'skip';
+			const drawn = in_range(i) && in_range((i + 1) % cp_count);
 			const line_style = {
 				color: cp.options.color_line,
-				opacity: skipped ? 0.5 : 1,
+				opacity: (skipped ? 0.5 : 1) * (drawn ? 1 : MUTED),
 				dashArray: skipped ? '6 6' : undefined
 			};
 			if (!layers.line) layers.line = L.polyline([line_from, line_to], line_style);
@@ -145,22 +146,32 @@
 		});
 	}
 
-	$: sync_cps($control_points, $cp_settings.center_dot);
+	$: active_range = sheet_range($sheets[$active_sheet]?.cp_range, $control_points.length);
+	$: sync_cps($control_points, $cp_settings.center_dot, active_range);
 
-	// Uploaded reambulation layers over the preview raster and under the control point lines, cut to the previewed
-	// area as on the map. Drawn here instead of in the preview image, so changing them needs no new preview
+	// Each sheet's uploaded reambulation layers over its preview raster and under the control point lines, cut to
+	// its previewed area as on the map. Drawn here instead of in the preview image, so changing them needs no new
+	// preview
 	let overlays: Layer[] = [];
-	function sync_reambulation(layers: ReambulationLayer[]) {
-		if (!L || !map) return;
+	function sync_reambulation(sheets: ReambulationLayer[][]) {
+		if (!map?.getPane('sheet0')) return;
 		overlays.forEach((o) => o.remove());
-		overlays = [];
-		if (!_map_w) return; // No preview shown
-		const area = [_map_w, _map_s, _map_e, _map_n];
-		overlays = layers.map((l) =>
-			layer_overlay(L, l, ([e, n]) => [n, e], 'reambulation', { clip: area }).addTo(map)
+		overlays = previewed_areas.flatMap((area, i) =>
+			(sheets[i] ?? []).map((l) =>
+				layer_overlay(L, l, ([e, n]) => [n, e], `sheet${i}`, { clip: area }).addTo(map)
+			)
 		);
 	}
-	$: sync_reambulation($reambulation_placed);
+	$: sync_reambulation($sheet_layers_placed);
+
+	// Where sheets overlap, the active one is on top
+	function raise_active(active: number) {
+		for (let i = 0; i < MAX_SHEETS; i++) {
+			const pane = map?.getPane(`sheet${i}`);
+			if (pane) pane.style.zIndex = i === active ? '360' : '350';
+		}
+	}
+	$: raise_active($active_sheet);
 
 	onDestroy(() => {
 		cp_layers.forEach(remove_cp_layers);
@@ -171,67 +182,76 @@
 	});
 
 	let map_preview_progress_id: string;
+	let preview_sheet = ''; // "List k/n" while the preview of several sheets loads
 	let preview_seq = 0;
 	async function update_raster(src: string) {
-		console.log('update_raster', src, raster_type, epsg);
-		if (
-			preview_correct &&
-			_raster_type === raster_type &&
-			_zoom_adjust == zoom_adjust &&
-			_pas_mix === pas_mix &&
-			_epsg === epsg
-		) {
+		console.log('update_raster', src);
+		if (preview_correct && previewed_raster === raster_key) {
 			console.log('update_raster skip', src);
 			return;
 		}
 		const seq = ++preview_seq;
 		preview_promise = (async () => {
 			// Use only these values after the awaits, the live ones may change while the preview loads
-			const req = $base_request;
-			const fd = FormatMapPreviewRequest({
-				...req,
-				edge_wgs84: $map_settings.edge_wgs84,
-				layout: $map_settings.layout
-			});
-			const preflight = await fetch('/api/map_preview?preflight=true', {
-				method: 'POST',
-				body: fd
-			});
-			if (!preflight.ok) {
-				throw new Error(await preflight.text());
-			}
-			const pf_response = await preflight;
-			if (!pf_response.ok) {
-				const text = await pf_response.text();
-				throw new Error(text);
-			}
-			const pf_map_id = await pf_response.text();
-			map_preview_progress_id = pf_map_id;
+			const reqs = $sheet_requests;
+			const settings = get(map_settings.all);
+			const urls: string[] = [];
+			for (const [i, req] of reqs.entries()) {
+				preview_sheet = reqs.length > 1 ? `List ${i + 1}/${reqs.length}` : '';
+				const fd = FormatMapPreviewRequest({
+					...req,
+					edge_wgs84: settings[i].edge_wgs84,
+					layout: settings[i].layout
+				});
+				const preflight = await fetch('/api/map_preview?preflight=true', {
+					method: 'POST',
+					body: fd
+				});
+				if (!preflight.ok) {
+					throw new Error(await preflight.text());
+				}
+				map_preview_progress_id = await preflight.text();
 
-			const res = await fetch('/api/map_preview', {
-				method: 'POST',
-				body: fd
-			});
-			if (!res.ok) {
-				throw new Error(await res.text());
+				const res = await fetch('/api/map_preview', {
+					method: 'POST',
+					body: fd
+				});
+				if (!res.ok) {
+					throw new Error(await res.text());
+				}
+				const blob = await res.blob();
+				if (seq !== preview_seq) return; // A newer preview was requested meanwhile
+				urls.push(URL.createObjectURL(blob));
 			}
-			const blob = await res.blob();
-			if (seq !== preview_seq) return; // A newer preview was requested meanwhile
-			const raster_url = URL.createObjectURL(blob);
 
 			map.eachLayer(function (layer) {
 				map.removeLayer(layer);
 			});
 
-			const map_bounds = L.latLngBounds([
-				[req.map_n, req.map_w],
-				[req.map_s, req.map_e]
-			]);
-
-			L.imageOverlay(raster_url, map_bounds, { pane: 'raster' }).addTo(map);
+			const sheet_bounds = (r: (typeof reqs)[number]) =>
+				L.latLngBounds([
+					[r.map_n, r.map_w],
+					[r.map_s, r.map_e]
+				]);
+			reqs.forEach((r, i) =>
+				L.imageOverlay(urls[i], sheet_bounds(r), { pane: `sheet${i}` }).addTo(map)
+			);
+			// A faint outline over the reambulation layers and under the course, so overlapping sheets show where each
+			// one ends
+			if (reqs.length > 1)
+				reqs.forEach((r) =>
+					L.rectangle(sheet_bounds(r), {
+						color: 'black',
+						weight: 1.5,
+						opacity: 0.25,
+						dashArray: '6 4',
+						fill: false,
+						interactive: false
+					}).addTo(map)
+				);
+			const map_bounds = reqs.map(sheet_bounds).reduce((all, b) => all.extend(b));
 			map.setMaxBounds(map_bounds.pad(0.1));
 			map.fitBounds(map_bounds);
-			map.setView([(req.map_n + req.map_s) / 2, (req.map_w + req.map_e) / 2]);
 
 			map.off('click');
 			map.on('click', function (e) {
@@ -243,21 +263,15 @@
 				'Podatki: <a href="https://www.e-prostor.gov.si">eProstor</a>'
 			);
 
-			_map_w = req.map_w;
-			_map_s = req.map_s;
-			_map_e = req.map_e;
-			_map_n = req.map_n;
-			_raster_type = req.raster_type;
-			_zoom_adjust = req.zoom_adjust;
-			_pas_mix = req.pas_mix;
-			_epsg = req.epsg;
+			previewed_areas = areas_of(reqs);
+			previewed_raster = raster_of(reqs);
 
-			sync_cps($control_points, $cp_settings.center_dot);
-			sync_reambulation($reambulation_placed);
+			sync_cps($control_points, $cp_settings.center_dot, active_range);
+			sync_reambulation($sheet_layers_placed);
 			console.log('update_raster end', src);
 		})();
 
-		const failed_settings = JSON.stringify($base_request);
+		const failed_settings = JSON.stringify($sheet_requests);
 		try {
 			await preview_promise;
 		} catch {
@@ -269,17 +283,12 @@
 	}
 
 	let failed_for = '';
-	$: if (failed_for && JSON.stringify($base_request) !== failed_for) {
+	$: if (failed_for && JSON.stringify($sheet_requests) !== failed_for) {
 		failed_for = '';
 		preview_promise = undefined;
 	}
 
-	$: raster_type !== undefined &&
-		zoom_adjust !== undefined &&
-		pas_mix !== undefined &&
-		epsg !== undefined &&
-		preview_correct &&
-		update_raster('props');
+	$: if (preview_correct && raster_key !== previewed_raster) update_raster('props');
 
 	clear_preview = () => {
 		map.eachLayer(function (layer) {
@@ -290,10 +299,9 @@
 			[0, 0],
 			[0, 0]
 		]);
-		_map_w = 0;
-		_map_s = 0;
-		_map_e = 0;
-		_map_n = 0;
+		previewed_areas = [];
+		overlays.forEach((o) => o.remove());
+		overlays = [];
 		L.marker([0, 0], {
 			icon: L.divIcon({
 				className: '',
@@ -315,10 +323,9 @@
 
 	const on_map_ready = async () => {
 		console.log('on_map_ready');
-		console.log('bounds', map_w, map_s, map_e, map_n);
-		// Raster, then reambulation layers, both under the control point lines in the overlay pane
-		map.createPane('raster').style.zIndex = '350';
-		map.createPane('reambulation').style.zIndex = '375';
+		// A pane per sheet: its raster, then its reambulation layers, under the control point lines in the overlay pane
+		for (let i = 0; i < MAX_SHEETS; i++) map.createPane(`sheet${i}`);
+		raise_active($active_sheet);
 
 		L.marker([0, 0], {
 			icon: L.divIcon({
@@ -349,15 +356,14 @@
 			coordinates_text.innerHTML = `n=${e.latlng.lat.toFixed(0)}, e=${e.latlng.lng.toFixed(0)}`;
 		});
 
-		if (map_w && map_s && map_e && map_n) {
-			update_raster('on_map_ready');
-		}
+		update_raster('on_map_ready');
 	};
 </script>
 
 <div class="flex justify-center align-center flex-col m-2 gap-2">
 	{#if preview_promise}
 		{#await preview_promise}
+			{#if preview_sheet}<p class="text-center">{preview_sheet}</p>{/if}
 			<div class="flex justify-center">
 				<RequestProgressBar request_type="map_preview" bind:progress_id={map_preview_progress_id} />
 			</div>
@@ -380,7 +386,7 @@
 		{/await}
 	{:else if $inside_border}
 		{#if !preview_correct}
-			{#if _map_w}
+			{#if previewed_areas.length}
 				<div class="variant-soft-warning p-4 rounded-container-token text-center">
 					<p>
 						<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>

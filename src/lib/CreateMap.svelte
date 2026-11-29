@@ -1,13 +1,13 @@
 <script lang="ts">
 	import { get } from 'svelte/store';
+	import { FormatMapCreateRequest, SHEET_KEYS, type ControlPointsConfig } from '$lib/api/dto';
 	import {
-		CP_STYLE_KEYS,
-		FormatMapCreateRequest,
-		POINT_STYLE_KEYS,
-		SHEET_KEYS,
-		type ControlPointsConfig
-	} from '$lib/api/dto';
-	import { control_points, control_points_config, cp_settings } from '$lib/control_points';
+		control_points,
+		control_points_config,
+		cp_settings,
+		points_diff,
+		sheet_range
+	} from '$lib/control_points';
 	import { markings, request_key } from '$lib/markings';
 	import {
 		map_settings,
@@ -66,18 +66,10 @@
 					k === 'reambulation_layers' ? [...(b[k] ?? [])] : [...(b[k] ?? [])].slice(0, 1);
 				for (const f of list) files.push([`${prefix}.${k}`, f]);
 			}
-			const cp: Record<string, unknown> = {};
-			for (const k of CP_STYLE_KEYS)
-				if (b.control_points[k] !== a.control_points[k]) cp[k] = b.control_points[k];
-			const cps: Record<number, Record<string, unknown>> = {};
-			b.control_points.cps.forEach((p, i) => {
-				const d: Record<string, unknown> = {};
-				for (const k of POINT_STYLE_KEYS) if (p[k] !== a.control_points.cps[i][k]) d[k] = p[k];
-				if (Object.keys(d).length) cps[i] = d;
-			});
-			if (Object.keys(cps).length) cp.cps = cps;
+			const cp = points_diff(a.control_points, b.control_points);
 			if (Object.keys(cp).length) o.control_points = cp;
-			if (sheet.cp_range) o.cp_range = sheet.cp_range;
+			const range = sheet_range(sheet.cp_range, b.control_points.cps.length);
+			if (range) o.cp_range = range;
 			return o;
 		});
 		return { json: JSON.stringify(json), files };
@@ -94,7 +86,7 @@
 				slikal: first.slikal?.[0],
 				slikad: first.slikad?.[0],
 				control_points: JSON.stringify(first.control_points satisfies ControlPointsConfig),
-				cp_range: $sheets[0].cp_range,
+				cp_range: sheet_range($sheets[0].cp_range, first.control_points.cps.length),
 				sheet_label: $sheets.length > 1 && !$map_settings.sheet_label ? false : undefined,
 				extra_sheets: extra_sheets()
 			});

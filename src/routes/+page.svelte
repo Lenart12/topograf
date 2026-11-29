@@ -8,7 +8,13 @@
 	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { get } from 'svelte/store';
-	import { control_points, cp_settings, cp_settings_from, import_cps } from '$lib/control_points';
+	import {
+		control_points,
+		cp_settings,
+		cp_settings_from,
+		import_cps,
+		points_merge
+	} from '$lib/control_points';
 	import type { PageData } from './$types';
 	import {
 		map_settings,
@@ -112,11 +118,7 @@
 			...extra.map((o) => ({
 				...p,
 				...o,
-				control_points: {
-					...p.control_points,
-					...o.control_points,
-					cps: p.control_points.cps.map((cp, i) => ({ ...cp, ...o.control_points?.cps?.[i] }))
-				},
+				control_points: points_merge(p.control_points, o.control_points),
 				cp_range: o.cp_range
 			}))
 		];

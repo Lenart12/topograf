@@ -1,6 +1,7 @@
 import { derived } from 'svelte/store';
 import type { LatLngExpression, Layer, Map, Point, ZoomAnimEvent } from 'leaflet';
 import { reambulation_layers } from './map_settings';
+import { active_sheet } from './sheets';
 
 // An uploaded layer image placed in D96/TM: t maps a pixel corner (x right, y down) to [e, n]
 export type ReambulationLayer = {
@@ -56,30 +57,51 @@ async function load_layer(img: File, files: File[]): Promise<ReambulationLayer |
 	return { file: img, url, width, height, t, bounds };
 }
 
-// Placed layers in drawing order: by file name, the last on top, as the generator draws them
-export const reambulation_placed = derived(
-	reambulation_layers,
-	(list, set) => {
+// Placed layers per sheet in drawing order: by file name, the last on top, as the generator draws them.
+// Sheets sharing sheet 1's files share their placement
+let lists_now: (FileList | undefined)[] = [];
+const sheet_lists = derived(
+	reambulation_layers.all,
+	(lists, set) => {
+		// Any sheet's edit gives a new list of the same files, that would load the images again
+		if (lists.length !== lists_now.length || lists.some((l, i) => l !== lists_now[i]))
+			set((lists_now = lists));
+	},
+	lists_now
+);
+export const sheet_layers_placed = derived(
+	sheet_lists,
+	(lists, set) => {
 		let stale = false;
-		const files = [...(list ?? [])].sort((a, b) => (a.name < b.name ? -1 : 1));
-		const images = files.filter((f) => !f.name.endsWith('.pgw'));
-		Promise.all(images.map((img) => load_layer(img, files))).then((layers) => {
-			const placed = layers.filter((l) => l !== undefined);
-			if (stale) placed.forEach((l) => URL.revokeObjectURL(l.url));
-			else set(placed);
+		const unique = [...new Set(lists)];
+		Promise.all(unique.map(place)).then((placed) => {
+			if (stale) placed.flat().forEach((l) => URL.revokeObjectURL(l.url));
+			else set(lists.map((l) => placed[unique.indexOf(l)]));
 		});
 		return () => {
 			stale = true;
 		};
 	},
-	[] as ReambulationLayer[]
+	[] as ReambulationLayer[][]
+);
+async function place(list: FileList | undefined) {
+	const files = [...(list ?? [])].sort((a, b) => (a.name < b.name ? -1 : 1));
+	const images = files.filter((f) => !f.name.endsWith('.pgw'));
+	const layers = await Promise.all(images.map((img) => load_layer(img, files)));
+	return layers.filter((l) => l !== undefined);
+}
+
+// The active sheet's
+export const reambulation_placed = derived(
+	[sheet_layers_placed, active_sheet],
+	([all, i]) => all[i] ?? []
 );
 
 // Old object URLs go once the next set is shown
 let shown: ReambulationLayer[] = [];
-reambulation_placed.subscribe((layers) => {
+sheet_layers_placed.subscribe((all) => {
 	shown.forEach((l) => URL.revokeObjectURL(l.url));
-	shown = layers;
+	shown = all.flat();
 });
 
 // The layer image on a Leaflet map, placed with CSS matrices. Each piece of the image gets the affine map through

@@ -1,6 +1,21 @@
 import { get } from 'svelte/store';
-import { sheet_list, sheet_object } from './sheets';
-import type { ControlPointFont, ControlPointOptions, ControlPointsConfig } from './api/dto';
+import proj4 from '$lib/proj';
+import { map_settings, type MapSettings } from './map_settings';
+import {
+	active_sheet,
+	load_sheets,
+	MAX_SHEETS,
+	sheet_list,
+	sheet_object,
+	sheet_values
+} from './sheets';
+import {
+	CP_STYLE_KEYS,
+	POINT_STYLE_KEYS,
+	type ControlPointFont,
+	type ControlPointOptions,
+	type ControlPointsConfig
+} from './api/dto';
 
 export type ControlPoint = { id: number; options: ControlPointOptions };
 
@@ -100,6 +115,16 @@ export function import_cps(json: ControlPointsConfig) {
 	for (const cp of json.cps) add_cp(cp);
 }
 
+// A sheet's range (first, last index) within a course of n points, none for the whole course
+export function sheet_range(
+	range: [number, number] | undefined,
+	n: number
+): [number, number] | undefined {
+	if (!range || n === 0) return undefined;
+	const [first, last] = range.map((i) => Math.min(i, n - 1));
+	return first === 0 && last === n - 1 ? undefined : [first, last];
+}
+
 // A sheet's point settings and points as the request sends them
 export function control_points_config(s: CpSettings, cps: ControlPoint[]): ControlPointsConfig {
 	return {
@@ -113,8 +138,88 @@ export function control_points_config(s: CpSettings, cps: ControlPoint[]): Contr
 	};
 }
 
-export function control_points_json(bounds?: [number, number, number, number]): string {
-	const cp_json = control_points_config(get(cp_settings), get(control_points));
-	if (bounds) cp_json.bounds = bounds;
-	return JSON.stringify(cp_json);
+// What a sheet changes of sheet 1's points: the style keys, and the point keys by point index
+export type PointsDiff = Partial<Pick<ControlPointsConfig, (typeof CP_STYLE_KEYS)[number]>> & {
+	cps?: Record<number, Partial<ControlPointOptions>>;
+};
+export function points_diff(a: ControlPointsConfig, b: ControlPointsConfig): PointsDiff {
+	const d: Record<string, unknown> = {};
+	for (const k of CP_STYLE_KEYS) if (b[k] !== a[k]) d[k] = b[k];
+	const cps: Record<number, Record<string, unknown>> = {};
+	b.cps.forEach((p, i) => {
+		const o: Record<string, unknown> = {};
+		for (const k of POINT_STYLE_KEYS) if (p[k] !== a.cps[i][k]) o[k] = p[k];
+		if (Object.keys(o).length) cps[i] = o;
+	});
+	if (Object.keys(cps).length) d.cps = cps;
+	return d;
+}
+export function points_merge<T extends ControlPointsConfig>(a: T, d: PointsDiff = {}): T {
+	return { ...a, ...d, cps: a.cps.map((p, i) => ({ ...p, ...d.cps?.[i] })) };
+}
+
+// An exported course: sheet 1 at the top level, as a single-sheet file, under sheets what the others change of it
+type Placed = { bounds?: [number, number, number, number]; cp_range?: [number, number] };
+export type ControlPointsFile = ControlPointsConfig & Placed & { sheets?: (PointsDiff & Placed)[] };
+
+export function control_points_json(
+	sheets: { bounds: [number, number, number, number]; cp_range?: [number, number] }[]
+): string {
+	const settings = get(cp_settings.all);
+	const cps = get(control_points.all);
+	const [first, ...extra] = sheets.map(({ bounds, cp_range }, j) => ({
+		...control_points_config(settings[j], cps[j]),
+		bounds,
+		cp_range: sheet_range(cp_range, cps[j].length)
+	}));
+	if (!extra.length) return JSON.stringify(first);
+	const diffs = extra.map(({ bounds, cp_range, ...c }) => ({
+		bounds,
+		cp_range,
+		...points_diff(first, c)
+	}));
+	return JSON.stringify({ ...first, sheets: diffs });
+}
+
+// Centred on the area a file was exported with, its size follows the current paper and scale
+function centred(s: MapSettings, bounds: ControlPointsFile['bounds']): MapSettings {
+	if (!bounds) return s;
+	const [w, south, e, n] = bounds;
+	const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (south + n) / 2]);
+	return { ...s, map_center_n: lat, map_center_e: lon };
+}
+
+// An exported course. A file with sheets replaces these sheets: each gets its area, range and points from the file
+// and the rest from the same sheet here, or sheet 1 for a sheet added
+export function import_cps_file(json: ControlPointsFile) {
+	if (!json.sheets?.length) {
+		map_settings.set(centred(get(map_settings), json.bounds));
+		return import_cps(json);
+	}
+	// A sheet's range is its own, never sheet 1's
+	const confs = [
+		json,
+		...json.sheets.map((s) => ({
+			...points_merge(json, s),
+			bounds: s.bounds,
+			cp_range: s.cp_range
+		}))
+	].slice(0, MAX_SHEETS);
+	import_cps(json); // Gives the points their ids
+	const ids = get(control_points).map((cp) => cp.id);
+	const values = sheet_values();
+	const at = (name: string, j: number) =>
+		j < values[name].length ? values[name][j] : values[name][0];
+	if (get(active_sheet) >= confs.length) active_sheet.set(0);
+	load_sheets(
+		{
+			...Object.fromEntries(Object.keys(values).map((k) => [k, confs.map((_, j) => at(k, j))])),
+			map_settings: confs.map((c, j) => centred(at('map_settings', j) as MapSettings, c.bounds)),
+			cp_settings: confs.map((c, j) => cp_settings_from(c, at('cp_settings', j) as CpSettings)),
+			control_points: confs.map((c) =>
+				json.cps.map((p, k) => ({ id: ids[k], options: { ...c.cps[k], e: p.e, n: p.n } }))
+			)
+		},
+		confs.map((c) => c.cp_range)
+	);
 }
