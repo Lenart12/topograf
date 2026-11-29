@@ -4,7 +4,8 @@ import { SESSION_COOKIE, SESSION_MAX_AGE_S, new_session, password_ok } from '$li
 import type { Actions } from './$types';
 
 const limiter = new RateLimiter({ IP: [5, '15m'] });
-const cookie_options = { path: '/admin', httpOnly: true, sameSite: 'strict', secure: true } as const;
+// The whole site: scan protection exempts an admin also on the map files the admin pages load
+const cookie_options = { path: '/', httpOnly: true, sameSite: 'strict', secure: true } as const;
 
 export const actions = {
   login: async (event) => {

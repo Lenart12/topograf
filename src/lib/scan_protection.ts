@@ -1,5 +1,9 @@
 import type { RequestEvent } from "@sveltejs/kit";
 import { RateLimiter } from "sveltekit-rate-limiter/server";
+import { SESSION_COOKIE, session_ok } from "$lib/server/admin_auth";
+
+// A logged-in admin browses missing thumbnails and unfinished runs, never counted or refused
+const is_admin = (event: RequestEvent) => session_ok(event.cookies.get(SESSION_COOKIE));
 
 const notFoundLimiter = new RateLimiter({
   IP: [5, '5m'] // 5 not-found responses per 5 minutes per IP, then every request is refused until the window passes
@@ -10,6 +14,7 @@ export default {
   _timedOut: new Set<string>(),
 
   async isLimited(event: RequestEvent) {
+    if (is_admin(event)) return false;
     if (this._timedOut.has(event.getClientAddress())) {
       const limited = await notFoundLimiter.isLimited(event);
       if (limited) {
@@ -23,6 +28,7 @@ export default {
   },
 
   async check(event: RequestEvent) {
+    if (is_admin(event)) return false;
     const limited = await notFoundLimiter.isLimited(event);
     if (limited) {
       this._timedOut.add(event.getClientAddress());

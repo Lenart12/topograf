@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '$env/dynamic/private';
 
-export const SESSION_COOKIE = 'admin_session';
+export const SESSION_COOKIE = 'topograf_admin';
 export const SESSION_MAX_AGE_S = 30 * 24 * 3600;
 
 // Hashing first gives equal lengths, so timingSafeEqual can compare any two strings
