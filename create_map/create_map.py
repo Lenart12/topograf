@@ -850,9 +850,11 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     reambulation_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
     pt.step(0.4)
 
-    pt.msg('Risanje mreže')
-    grid_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
-    draw_preview_grid(grid_img, bounds, r.epsg, pt.sub(0.4, 0.5))
+    grid_img = None
+    if r.epsg != 'Brez':
+        pt.msg('Risanje mreže')
+        grid_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
+        draw_preview_grid(grid_img, bounds, r.epsg, pt.sub(0.4, 0.5))
 
     file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 
@@ -861,16 +863,12 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     os.makedirs(this_work_dir, exist_ok=True)
 
     pt.msg('Shranjevanje slojev')
-    reambulation_img.save(os.path.join(this_work_dir, f'reambulacija-{file_bounds}.png'))
-    pt.step(0.6)
-    grid_img.save(os.path.join(this_work_dir, f'koordinate-{file_bounds}.png'))
-    pt.step(0.7)
-    raster_img.save(os.path.join(this_work_dir, f'osnova-{file_bounds}.png'))
-    for name, img in extra_layers.items():
+    images = {'reambulacija': reambulation_img, 'osnova': raster_img, **extra_layers}
+    if grid_img:
+        images['koordinate'] = grid_img
+    for name, img in pt.over_range(0.5, 0.8, images.items()):
         img.save(os.path.join(this_work_dir, f'{name}-{file_bounds}.png'))
-    pt.step(0.8)
 
-    images = {'osnova': raster_img, 'koordinate': grid_img, 'reambulacija': reambulation_img, **extra_layers}
     for name, img in images.items():
         # World file C, F is the top-left pixel center
         transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
