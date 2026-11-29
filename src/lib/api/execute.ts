@@ -25,11 +25,13 @@ if (!fs.existsSync(script_path)) {
 }
 
 const concurrent_execution_limit = pLimit(parseInt(MAX_MAPPERS) || 2);
+// A hung job would hold its worker forever, far longer than the largest map needs
+const JOB_TIMEOUT_MS = 15 * 60 * 1000;
 
 export async function runCreateMapPy(request: { id: string }, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
   const with_limit = concurrent_execution_limit(() => new Promise((resolve, reject) => {
     on_message('Zagon obdelave');
-    const child = spawn(python_bin, [script_path, '--emit-progress']);
+    const child = spawn(python_bin, [script_path, '--emit-progress'], { timeout: JOB_TIMEOUT_MS, killSignal: 'SIGKILL' });
     // Python may exit before reading all of stdin, an unhandled EPIPE would crash the server
     child.stdin.on('error', (error) => console.error('create_map stdin', error));
     child.stdin.end(JSON.stringify(request));
@@ -56,10 +58,14 @@ export async function runCreateMapPy(request: { id: string }, on_progress: (prog
       reject(error);
     });
 
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       if (code === 0) {
         resolve(code);
       } else {
+        if (signal) {
+          console.error(`[${request.id}] create_map killed by ${signal}`);
+          if (child.killed) last_error = 'Obdelava je trajala predolgo';
+        }
         reject(new ProgressError(last_error));
       }
     });
