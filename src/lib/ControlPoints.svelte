@@ -17,7 +17,9 @@
 		control_points_json,
 		import_cps_file,
 		type ControlPointsFile,
-		sheet_range
+		sheet_range,
+		drawn_span,
+		draws_point
 	} from '$lib/control_points';
 
 	export let preview_correct: boolean;
@@ -30,10 +32,12 @@
 	).length;
 
 	// The points the active sheet draws, all by default
+	let range: [number, number];
 	$: range = sheet_range($sheets[$active_sheet].cp_range, $control_points.length) ?? [
 		0,
 		$control_points.length - 1
 	];
+	$: span = drawn_span(range, $control_points);
 	function set_range(end: 0 | 1, e: Event) {
 		const r: [number, number] = [range[0], range[1]];
 		r[end] = Number((e.target as HTMLSelectElement).value);
@@ -367,8 +371,8 @@
 										<h4
 											slot="label"
 											class="h4 whitespace-nowrap"
-											class:opacity-40={i < range[0] || i > range[1]}
-											title={i < range[0] || i > range[1]
+											class:opacity-40={!draws_point(i, cp_count, span)}
+											title={!draws_point(i, cp_count, span)
 												? `Na listu ${$active_sheet + 1} se ne nariše`
 												: undefined}
 										>

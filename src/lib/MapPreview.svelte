@@ -16,6 +16,8 @@
 		add_default_cp,
 		move_cp,
 		sheet_range,
+		drawn_span,
+		draws_point,
 		type ControlPoint
 	} from './control_points';
 	import { active_sheet, MAX_SHEETS, sheets } from './sheets';
@@ -93,8 +95,7 @@
 	const MUTED = 0.3;
 	function sync_cps(cps: ControlPoint[], center_dot: boolean, range?: [number, number]) {
 		if (!L || !map) return;
-		const [first, last] = range ?? [0, cps.length - 1];
-		const in_range = (i: number) => first <= i && i <= last;
+		const span = drawn_span(range, cps);
 
 		for (const [id, layers] of cp_layers) {
 			if (!cps.some((cp) => cp.id === id)) {
@@ -112,7 +113,7 @@
 			}
 			const { marker, view } = layers;
 			if (!map.hasLayer(marker)) marker.addTo(map);
-			marker.setOpacity(in_range(i) ? 1 : MUTED);
+			marker.setOpacity(draws_point(i, cp_count, span) ? 1 : MUTED);
 			const latlng = marker.getLatLng();
 			if (latlng.lat !== cp.options.n || latlng.lng !== cp.options.e) {
 				marker.setLatLng([cp.options.n, cp.options.e]);
@@ -134,7 +135,7 @@
 			const line_to = [next_cp.options.n, next_cp.options.e] as LatLngTuple;
 			// Lines to or from skipped points are not printed, show them faded
 			const skipped = cp.options.kind === 'skip' || next_cp.options.kind === 'skip';
-			const drawn = in_range(i) && in_range((i + 1) % cp_count);
+			const drawn = span[0] <= i && i < span[1];
 			const line_style = {
 				color: cp.options.color_line,
 				opacity: (skipped ? 0.5 : 1) * (drawn ? 1 : MUTED),

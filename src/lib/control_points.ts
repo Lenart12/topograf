@@ -125,6 +125,20 @@ export function sheet_range(
 	return first === 0 && last === n - 1 ? undefined : [first, last];
 }
 
+// The span a sheet draws: point i when first <= i <= last, the line from point i when first <= i < last.
+// A sheet ending on the last point closes the loop when that point connects to the next, last is then n (the first point again)
+export function drawn_span(
+	range: [number, number] | undefined,
+	cps: ControlPoint[]
+): [number, number] {
+	const n = cps.length;
+	const [first, last] = range ?? [0, n - 1];
+	return [first, last === n - 1 && cps[n - 1]?.options.connect_next ? n : last];
+}
+
+export const draws_point = (i: number, n: number, [first, last]: [number, number]) =>
+	(first <= i && i <= last) || i + n <= last;
+
 // A sheet's point settings and points as the request sends them
 export function control_points_config(s: CpSettings, cps: ControlPoint[]): ControlPointsConfig {
 	return {

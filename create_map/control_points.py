@@ -18,7 +18,8 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
 OVERPRINT_SHOW_THROUGH = 0.2 # Share of the multiply overprint, the rest is the plain purple
 
 def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress, cp_range=None):
-    """Draws the points in cp_range (first, last index), all of them when None. Names count over the whole course."""
+    """Draws the points in cp_range (first, last index), all of them when None. Names count over the whole course.
+    A range ending on the last point closes the loop to the first one when the last point connects to the next."""
     cp_size_real = control_point_settings.cp_size
     control_points = control_point_settings.cps
 
@@ -120,12 +121,13 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
              outline=col, width=cp_lines_width_px)
         
     first, last = cp_range or (0, cp_count - 1)
-    in_range = lambda i: first <= i <= last
+    if last == cp_count - 1 and control_points[-1].connect_next:
+        last = cp_count  # Index cp_count is the first point again
+    in_range = lambda i: first <= i <= last or i + cp_count <= last
 
     def is_connected(i):
-        # Both ends on this sheet, so the last point only wraps to the first when the sheet has the whole course
         cp, nxt = control_points[i], next_cp(i)
-        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP and in_range(i) and in_range((i + 1) % cp_count)
+        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP and first <= i < last
 
     def line_segment(from_cp: dto.ControlPointOptions, to_cp: dto.ControlPointOptions):
         theta = math.atan2(to_cp.y - from_cp.y, to_cp.x - from_cp.x)
