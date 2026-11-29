@@ -202,8 +202,12 @@ def expire_maps(maps_dir: str, max_age_s: float):
                     shutil.rmtree(d, ignore_errors=True)
             elif os.path.exists(pdf) and now - os.path.getmtime(pdf) > max_age_s:
                 for name in ('map.pdf', 'cp_report.pdf'):
-                    with contextlib.suppress(FileNotFoundError):
+                    try:
                         os.remove(os.path.join(d, name))
+                    except FileNotFoundError:
+                        pass
+                    except PermissionError as e: # One badly owned folder must not stop the rest
+                        logger.error(f'Could not expire a map file. - ({e})')
 
 def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[float], target_px: int, pt: ProgressTracker = NoProgress):
     """
