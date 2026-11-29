@@ -1,6 +1,7 @@
-import { derived, writable } from 'svelte/store';
+import { derived } from 'svelte/store';
 import proj4 from '$lib/proj';
 import { inside_dtk50 } from '$lib/dtk50_borders';
+import { active_sheet, sheet_object, sheet_value } from '$lib/sheets';
 import type { BoxCorner, CreateMapBaseRequest, Layout, RasterType } from './api/dto';
 
 // Paper long and short side in metres
@@ -26,10 +27,10 @@ const INITIAL = {
   mag_north: false // magnetic north lines over the map
 };
 export type MapSettings = typeof INITIAL;
-export const map_settings = writable(INITIAL);
+export const map_settings = sheet_object('map_settings', INITIAL);
 
 // Reambulation layers drawn over the raster. Files, so kept out of map_settings and the requests derived from it
-export const reambulation_layers = writable<FileList | undefined>();
+export const reambulation_layers = sheet_value<FileList | undefined>('reambulation_layers', undefined);
 
 // Paper width and height in metres
 export function paper_size(s: MapSettings) {
@@ -48,8 +49,8 @@ export function sheet_bounds(s: MapSettings) {
   return [e - half_w, n - half_h, e + half_w, n + half_h].map(Math.round);
 }
 
-// Fields every map request (preview, reambulation, create) shares
-export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
+// Fields every map request (preview, reambulation, create) shares, for each sheet and for the active one
+function request(s: MapSettings): CreateMapBaseRequest {
   const [w, h] = paper_size(s);
   const [map_w, map_s, map_e, map_n] = sheet_bounds(s);
   return {
@@ -64,9 +65,13 @@ export const base_request = derived(map_settings, (s): CreateMapBaseRequest => {
     map_size_w_m: w,
     map_size_h_m: h
   };
-});
+}
+export const sheet_requests = derived(map_settings.all, (all) => all.map(request));
+export const base_request = derived([sheet_requests, active_sheet], ([rs, i]) => rs[i] ?? rs[0]);
 
-export const inside_border = derived(base_request, (r) => inside_dtk50(r.map_w, r.map_s, r.map_e, r.map_n));
+export const sheet_inside = derived(sheet_requests, (rs) => rs.map((r) => inside_dtk50(r.map_w, r.map_s, r.map_e, r.map_n)));
+// Every sheet inside the DTK50 border
+export const inside_border = derived(sheet_inside, (ins) => ins.every(Boolean));
 
 // Paper the frame outside the map takes by WGS84 edge and grid: [top, sides, the labels band below the map]. Top and
 // sides hold the grid labels and the WGS84 edge with its labels, or only a paper edge without them.

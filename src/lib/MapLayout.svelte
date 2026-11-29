@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { AccordionItem } from '@skeletonlabs/skeleton';
 	import { base_request, map_settings } from '$lib/map_settings';
+	import { active_sheet, add_sheet, MAX_SHEETS, remove_sheet, sheets } from '$lib/sheets';
+	import SheetField from '$lib/SheetField.svelte';
+	import proj4 from '$lib/proj';
 
 	const sizes = [
 		['a5', 'A5'],
@@ -40,6 +43,30 @@
 		else input.value = $map_settings[key].toFixed(6);
 	}
 
+	// A copy of the active sheet to its east, overlapping it by 1 cm of paper
+	function new_sheet() {
+		const r = $base_request;
+		const s = $map_settings;
+		const [e, n] = proj4('EPSG:4326', 'EPSG:3794', [s.map_center_e, s.map_center_n]);
+		add_sheet();
+		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [
+			e + r.map_e - r.map_w - 0.01 * s.target_scale,
+			n
+		]);
+		$map_settings = { ...$map_settings, map_center_n: lat, map_center_e: lon };
+	}
+	function delete_sheet(i: number) {
+		const after = $sheets.length - 1 - i;
+		const renumbered =
+			after === 0
+				? ''
+				: after === 1
+					? ` List ${i + 2} postane list ${i + 1}.`
+					: ` Listi od ${i + 2} naprej se preštevilčijo.`;
+		if (confirm(`Odstranim list ${i + 1} z njegovimi nastavitvami?${renumbered}`)) remove_sheet(i);
+	}
+	const paper_keys = ['velikost', 'postavitev', 'custom_w_cm', 'custom_h_cm'];
+
 	$: custom_size_valid =
 		$map_settings.custom_w_cm >= 14 &&
 		$map_settings.custom_w_cm <= 100 &&
@@ -54,9 +81,59 @@
 		</h3>
 	</svelte:fragment>
 	<svelte:fragment slot="content">
+		{#if $sheets.length > 1}
+			<div class="space-y-1 mb-4">
+				<h4 class="h4">Listi</h4>
+				<!-- Not a btn-group: its hover changes the colour of the selected sheet too -->
+				<div class="flex flex-wrap gap-2">
+					{#each $sheets as _, i}
+						<div
+							class="flex rounded-token"
+							class:variant-filled-primary={$active_sheet === i}
+							class:variant-soft={$active_sheet !== i}
+						>
+							<button type="button" class="p-2 pr-1" on:click={() => ($active_sheet = i)}
+								>List {i + 1}</button
+							>
+							<button
+								type="button"
+								class="flex items-center px-2"
+								title="Odstrani list {i + 1}"
+								aria-label="Odstrani list {i + 1}"
+								on:click={() => delete_sheet(i)}
+								><iconify-icon icon="mdi:close"></iconify-icon></button
+							>
+						</div>
+					{/each}
+					{#if $sheets.length < MAX_SHEETS}
+						<button
+							type="button"
+							class="flex items-center p-2 rounded-token variant-soft"
+							title="Dodaj list"
+							aria-label="Dodaj list"
+							on:click={new_sheet}><iconify-icon icon="mdi:plus"></iconify-icon></button
+						>
+					{/if}
+				</div>
+				<p class="text-sm opacity-70">
+					{#if $active_sheet === 0}
+						List 1 je osnova: kar nastaviš tu, velja za vse liste, razen kjer ima list svojo
+						vrednost. Z <iconify-icon class="align-middle" icon="mdi:pencil"></iconify-icon> so označene
+						nastavitve, ki jih ima kak drug list drugačne.
+					{:else}
+						Nastavitve z <iconify-icon class="align-middle" icon="mdi:link-variant"></iconify-icon>
+						sledijo listu 1. Kar spremeniš, velja samo za list {$active_sheet + 1}. Klik na
+						<iconify-icon class="align-middle" icon="mdi:restore"></iconify-icon> vrne vrednost
+						lista 1, klik na
+						<iconify-icon class="align-middle" icon="mdi:arrow-collapse-left"></iconify-icon> pa vrednost
+						tega lista prenese na list 1 in liste, ki mu sledijo.
+					{/if}
+				</p>
+			</div>
+		{/if}
 		<div class="flex flex-wrap gap-x-8 gap-y-4">
-			<div class="space-y-1">
-				<h4 class="h4">Velikost</h4>
+			<SheetField class="space-y-1" name="map_settings" keys={paper_keys}>
+				<h4 slot="label" class="h4">Velikost</h4>
 				<div class="btn-group variant-soft">
 					{#each sizes as [value, label]}
 						<input
@@ -73,11 +150,11 @@
 						>
 					{/each}
 				</div>
-			</div>
+			</SheetField>
 
 			{#if $map_settings.velikost == 'custom'}
-				<div class="space-y-1">
-					<h4 class="h4">Širina × višina (cm)</h4>
+				<SheetField class="space-y-1" name="map_settings" keys={paper_keys}>
+					<h4 slot="label" class="h4">Širina × višina (cm)</h4>
 					<div class="flex items-center gap-2">
 						<input
 							class="input w-24 p-2"
@@ -102,10 +179,10 @@
 					{#if !custom_size_valid}
 						<p class="text-error-500 text-sm">Širina mora biti 14–100 cm, višina 10–100 cm.</p>
 					{/if}
-				</div>
+				</SheetField>
 			{:else}
-				<div class="space-y-1">
-					<h4 class="h4">Postavitev karte</h4>
+				<SheetField class="space-y-1" name="map_settings" keys={paper_keys}>
+					<h4 slot="label" class="h4">Postavitev karte</h4>
 					<div class="btn-group variant-soft">
 						{#each orientations as [value, label, icon]}
 							<input
@@ -123,11 +200,11 @@
 							>
 						{/each}
 					</div>
-				</div>
+				</SheetField>
 			{/if}
 
-			<div class="space-y-1">
-				<label for="merilo"><h4 class="h4">Merilo</h4></label>
+			<SheetField class="space-y-1" name="map_settings" keys={['target_scale']}>
+				<label slot="label" for="merilo"><h4 class="h4">Merilo</h4></label>
 				<div class="flex items-center gap-2">
 					1 :
 					<input
@@ -148,10 +225,10 @@
 				{#if scale_error}
 					<p class="text-error-500 text-sm">{scale_error}</p>
 				{/if}
-			</div>
+			</SheetField>
 
-			<div class="space-y-1">
-				<h4 class="h4">Označbe</h4>
+			<SheetField class="space-y-1" name="map_settings" keys={['layout']}>
+				<h4 slot="label" class="h4">Označbe</h4>
 				<div class="btn-group variant-soft">
 					{#each layouts as [value, label, icon]}
 						<input
@@ -169,11 +246,11 @@
 						>
 					{/each}
 				</div>
-			</div>
+			</SheetField>
 
 			{#if $map_settings.layout == 'full_page'}
-				<div class="space-y-1">
-					<h4 class="h4">Položaj označb</h4>
+				<SheetField class="space-y-1" name="map_settings" keys={['box_corner']}>
+					<h4 slot="label" class="h4">Položaj označb</h4>
 					<div class="btn-group variant-soft">
 						{#each corners as [value, label, icon]}
 							<input
@@ -193,12 +270,14 @@
 							>
 						{/each}
 					</div>
-				</div>
+				</SheetField>
 			{/if}
 		</div>
 
-		<div class="space-y-1 mt-4">
-			<h4 class="h4">Sredina karte <span class="text-sm font-normal opacity-70">WGS84</span></h4>
+		<SheetField class="space-y-1 mt-4" name="map_settings" keys={['map_center_n', 'map_center_e']}>
+			<h4 slot="label" class="h4">
+				Sredina karte <span class="text-sm font-normal opacity-70">WGS84</span>
+			</h4>
 			<div class="flex flex-wrap gap-x-4 gap-y-2">
 				<label class="flex items-center gap-2"
 					>Širina (lat)
@@ -226,6 +305,17 @@
 					$base_request.map_s
 				)} – {fmt_int($base_request.map_n)} m
 			</p>
-		</div>
+		</SheetField>
+		{#if $sheets.length === 1}
+			<div class="space-y-1 mt-4">
+				<h4 class="h4">Večlistna karta</h4>
+				<button
+					type="button"
+					class="flex items-center gap-1 p-2 rounded-token variant-soft"
+					on:click={new_sheet}
+					><iconify-icon icon="mdi:file-plus-outline"></iconify-icon>Dodaj list</button
+				>
+			</div>
+		{/if}
 	</svelte:fragment>
 </AccordionItem>

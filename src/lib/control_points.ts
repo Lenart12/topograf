@@ -1,22 +1,29 @@
-import { get, writable } from 'svelte/store';
+import { get } from 'svelte/store';
+import { sheet_list, sheet_object } from './sheets';
 import type { ControlPointFont, ControlPointOptions, ControlPointsConfig } from './api/dto';
 
 export type ControlPoint = { id: number; options: ControlPointOptions };
 
-export const control_points = writable<ControlPoint[]>([]);
+// One course on every sheet: the points and their positions are shared, a sheet can change how a point looks
+export const control_points = sheet_list<ControlPointOptions>('control_points', ['e', 'n']);
 
-export const cp_settings = writable({
-	size: 2.5, // ISOM 5 mm control circle (radius in mm)
-	name_shadow: true,
-	center_dot: false, // ISOM symbols have no centre dot
-	line_start_offset: 0.5, // ISOM asks for a gap between line and circle (mm)
-	font: 'sans' as ControlPointFont,
-	report: false,
-	default_kind: 'auto',
-	default_color: '#a626ff',
-	default_connect: true,
-	default_line_color: '#a626ff'
-});
+// The style keys can differ per sheet, the report and the new point defaults are the same on every sheet
+export const cp_settings = sheet_object(
+	'cp_settings',
+	{
+		size: 2.5, // ISOM 5 mm control circle (radius in mm)
+		name_shadow: true,
+		center_dot: false, // ISOM symbols have no centre dot
+		line_start_offset: 0.5, // ISOM asks for a gap between line and circle (mm)
+		font: 'sans' as ControlPointFont,
+		report: false,
+		default_kind: 'auto',
+		default_color: '#a626ff',
+		default_connect: true,
+		default_line_color: '#a626ff'
+	},
+	['report', 'default_kind', 'default_color', 'default_connect', 'default_line_color']
+);
 
 let next_id = 0;
 

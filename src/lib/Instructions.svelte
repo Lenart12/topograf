@@ -137,6 +137,44 @@
 				</div>
 
 				<div>
+					<h4 class="h4">Večlistna karta</h4>
+					<p>
+						Če proga ne gre na en list, v odseku <i>Postavitev</i> klikni <i>Dodaj list</i>. Nov
+						list je kopija izbranega, postavljen vzhodno od njega z okoli 1 cm prekrivanja. Karta
+						ima lahko največ 5 listov in se ustvari kot en PDF z eno stranjo za vsak list.
+					</p>
+					<p class="mt-2">
+						Med listi preklapljaš z zavihki <i>List 1</i>, <i>List 2</i> …, vsi odseki nato kažejo in
+						urejajo izbrani list. Na zemljevidu so vsi listi označeni s številko, okvirji neizbranih
+						so črtkani, premikaš pa samo izbranega.
+					</p>
+					<p class="mt-2">
+						List 1 je osnova: ostali listi sledijo njegovim nastavitvam (<iconify-icon
+							class="align-middle"
+							icon="mdi:link-variant"
+						></iconify-icon>), dokler na njih česa ne spremeniš. Klik na
+						<iconify-icon class="align-middle" icon="mdi:restore"></iconify-icon> vrne vrednost
+						lista 1, klik na
+						<iconify-icon class="align-middle" icon="mdi:arrow-collapse-left"></iconify-icon> pa
+						vrednost lista prenese na list 1. Na listu 1 so z
+						<iconify-icon class="align-middle" icon="mdi:pencil"></iconify-icon> označene nastavitve,
+						ki jih ima kak drug list drugačne.
+					</p>
+					<p class="mt-2">
+						Kontrolne točke so skupne vsem listom. Predogled pokaže vse liste skupaj, zato progo
+						vrišeš čez vse naenkrat. V <i>Nastavitvah KT</i> za vsak list izbereš, kateri del proge se
+						nariše na njem (npr. START–KT6 na listu 1 in KT6–FINISH na listu 2). Ime, vrsto in barvo
+						točke lahko spremeniš samo na enem listu, npr. da je točka, kjer se karta zamenja, na listu
+						2 START. Točke, ki se na izbranem listu ne narišejo, so v predogledu in seznamu bledejše.
+						Izvoz v JSON shrani točke vseh listov.
+					</p>
+					<p class="mt-2">
+						Vsak list ima nad merilom oznako <i>List 1/2</i>, ki jo izklopiš z
+						<i>Oštevilči liste</i>.
+					</p>
+				</div>
+
+				<div>
 					<h4 class="h4">Reambulacija</h4>
 					<p>
 						Če želiš karto popraviti ali dopolniti (npr. nove poti), prenesi reambulacijske sloje,

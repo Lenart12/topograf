@@ -11,8 +11,9 @@
 	import type { PageData } from './$types';
 	import {
 		map_settings,
-		base_request,
 		inside_border,
+		sheet_inside,
+		sheet_requests,
 		PAPER,
 		reambulation_layers
 	} from '$lib/map_settings';
@@ -21,7 +22,9 @@
 	import MapLayout from '$lib/MapLayout.svelte';
 	import CreateMap from '$lib/CreateMap.svelte';
 	import FileInput from '$lib/FileInput.svelte';
+	import SheetField from '$lib/SheetField.svelte';
 	import { markings, request_key } from '$lib/markings';
+	import { active_sheet } from '$lib/sheets';
 
 	export let data: PageData;
 
@@ -53,7 +56,8 @@
 		if (title_edited) return;
 		$markings = { ...$markings, naslov1: suggested_title, naslov2: 'Karta za orientacijo' };
 	}, 500);
-	$: set_title($map_settings.map_center_n, $map_settings.map_center_e);
+	// From sheet 1's centre
+	$: if ($active_sheet === 0) set_title($map_settings.map_center_n, $map_settings.map_center_e);
 
 	// The source map info goes once the settings no longer match it. The snapshot waits for the files
 	let source_key = '';
@@ -182,13 +186,11 @@
 					<CoordSelector
 						bind:map_center_e={$map_settings.map_center_e}
 						bind:map_center_n={$map_settings.map_center_n}
-						bounds={[
-							$base_request.map_w,
-							$base_request.map_s,
-							$base_request.map_e,
-							$base_request.map_n
-						]}
-						inside_border={$inside_border}
+						sheets={$sheet_requests.map((r, i) => ({
+							bounds: [r.map_w, r.map_s, r.map_e, r.map_n],
+							inside: $sheet_inside[i]
+						}))}
+						active={$active_sheet}
 						bind:ask_before_moving
 						on:confirmed_move={on_confirmed_move}
 					/>
@@ -214,8 +216,8 @@
 						</svelte:fragment>
 						<svelte:fragment slot="content">
 							<h4 class="h4">Naslovi</h4>
-							<div>
-								<label for="naslov1">
+							<SheetField name="markings" keys={['naslov1']}>
+								<label slot="label" for="naslov1">
 									<span> Naslov prva vrstica </span>
 									{#if title_edited && suggested_title && !$markings.naslov1.includes(suggested_title)}
 										<span>
@@ -243,10 +245,10 @@
 										title_edited = true;
 									}}
 								/>
-							</div>
+							</SheetField>
 
-							<div>
-								<label for="naslov2">Naslov druga vrstica</label>
+							<SheetField name="markings" keys={['naslov2']}>
+								<label slot="label" for="naslov2">Naslov druga vrstica</label>
 								<input
 									class="input"
 									id="naslov2"
@@ -257,11 +259,11 @@
 										title_edited = true;
 									}}
 								/>
-							</div>
+							</SheetField>
 							<br />
 							<h4 class="h4">Dodatno</h4>
-							<div>
-								<label for="dodatno"
+							<SheetField name="markings" keys={['dodatno']}>
+								<label slot="label" for="dodatno"
 									>Dodatna vrstica (Tretja vrstica v desnem stolpcu na ustvarjeni karti)</label
 								>
 								<input
@@ -271,26 +273,26 @@
 									maxlength="70"
 									bind:value={$markings.dodatno}
 								/>
-							</div>
+							</SheetField>
 							<br />
 							<h4 class="h4">Slike</h4>
-							<div>
-								<label for="slikal">Slika levo od naslova</label>
+							<SheetField name="markings" keys={['slikal']}>
+								<label slot="label" for="slikal">Slika levo od naslova</label>
 								<FileInput
 									id="slikal"
 									accept="image/png, image/jpeg"
 									bind:files={$markings.slikal}
 								/>
-							</div>
+							</SheetField>
 
-							<div>
-								<label for="slikad">Slika desno od naslova</label>
+							<SheetField name="markings" keys={['slikad']}>
+								<label slot="label" for="slikad">Slika desno od naslova</label>
 								<FileInput
 									id="slikad"
 									accept="image/png, image/jpeg"
 									bind:files={$markings.slikad}
 								/>
-							</div>
+							</SheetField>
 						</svelte:fragment>
 					</AccordionItem>
 					<AdvancedSettings />

@@ -92,6 +92,10 @@
 						<iconify-icon icon="mdi:close"></iconify-icon> pa posameznega odstraniš. Na karto se naslikajo
 						po abecednem vrstnem redu imen datotek, zadnji je na vrhu.
 					</p>
+					<p class="mt-2">
+						Pri večlistni karti sloje preneseš in naložiš za izbrani list. List brez svojih slojev
+						uporabi sloje lista 1.
+					</p>
 				</div>
 
 				<div>

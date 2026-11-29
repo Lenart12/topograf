@@ -3,6 +3,7 @@
 	import { flip } from 'svelte/animate';
 	import { Accordion, AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import MapPreview from '$lib/MapPreview.svelte';
+	import SheetField from '$lib/SheetField.svelte';
 	import { get_cp_name } from '$lib';
 	import { base_request, map_settings } from '$lib/map_settings';
 	import { markings } from '$lib/markings';
@@ -82,8 +83,12 @@
 					</svelte:fragment>
 					<svelte:fragment slot="content">
 						<div class="flex flex-col gap-2">
-							<div class="flex flex-row flex-wrap gap-2 items-center">
-								<label for="control_points_size">Polmer kontrolnih točk (mm)</label>
+							<SheetField
+								class="flex flex-row flex-wrap gap-2 items-center"
+								name="cp_settings"
+								keys={['size']}
+							>
+								<label slot="label" for="control_points_size">Polmer kontrolnih točk (mm)</label>
 								<input
 									class="w-24 input variant-soft"
 									id="control_points_size"
@@ -91,10 +96,14 @@
 									step="0.5"
 									bind:value={$cp_settings.size}
 								/>
-							</div>
+							</SheetField>
 
-							<div class="flex flex-row flex-wrap gap-2 items-center">
-								<label for="cp_font">Pisava imen KT</label>
+							<SheetField
+								class="flex flex-row flex-wrap gap-2 items-center"
+								name="cp_settings"
+								keys={['font']}
+							>
+								<label slot="label" for="cp_font">Pisava imen KT</label>
 								<select
 									class="select variant-soft p-1 w-auto input"
 									id="cp_font"
@@ -103,11 +112,15 @@
 									<option value="serif">Serif (Times New Roman)</option>
 									<option value="sans">Sans serif (Arial)</option>
 								</select>
-							</div>
+							</SheetField>
 
 							<div class="flex flex-row flex-wrap gap-2 items-center">
-								<div class="flex flex-row flex-wrap gap-2 items-center">
-									<label for="cp_name_shadow">Bela obroba imena KT</label>
+								<SheetField
+									class="flex flex-row flex-wrap gap-2 items-center"
+									name="cp_settings"
+									keys={['name_shadow']}
+								>
+									<label slot="label" for="cp_name_shadow">Bela obroba imena KT</label>
 									<SlideToggle
 										name="cp_name_shadow"
 										bind:checked={$cp_settings.name_shadow}
@@ -116,12 +129,16 @@
 										background="variant-soft"
 										active="bg-primary-500"
 									/>
-								</div>
+								</SheetField>
 							</div>
 
 							<div class="flex flex-row flex-wrap gap-2 items-center">
-								<div class="flex flex-row flex-wrap gap-2 items-center">
-									<label for="cp_center_dot">Pika v središču KT</label>
+								<SheetField
+									class="flex flex-row flex-wrap gap-2 items-center"
+									name="cp_settings"
+									keys={['center_dot']}
+								>
+									<label slot="label" for="cp_center_dot">Pika v središču KT</label>
 									<SlideToggle
 										name="cp_center_dot"
 										bind:checked={$cp_settings.center_dot}
@@ -130,11 +147,16 @@
 										background="variant-soft"
 										active="bg-primary-500"
 									/>
-								</div>
+								</SheetField>
 							</div>
 
-							<div class="flex flex-row flex-wrap gap-2 items-center">
-								<label for="cp_line_start_offset">Razmik med povezavo in KT (mm)</label>
+							<SheetField
+								class="flex flex-row flex-wrap gap-2 items-center"
+								name="cp_settings"
+								keys={['line_start_offset']}
+							>
+								<label slot="label" for="cp_line_start_offset">Razmik med povezavo in KT (mm)</label
+								>
 								<input
 									class="w-24 input variant-soft"
 									id="cp_line_start_offset"
@@ -142,7 +164,7 @@
 									step="0.5"
 									bind:value={$cp_settings.line_start_offset}
 								/>
-							</div>
+							</SheetField>
 
 							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<div class="flex flex-row flex-wrap gap-2 items-center">
@@ -292,11 +314,13 @@
 						<AccordionItem>
 							<svelte:fragment slot="summary">
 								<div class="flex justify-between flex-wrap">
-									<h4 class="h4 whitespace-nowrap">
-										<span style:color="gray">#{cp.id}</span>
-										{get_cp_name(cp, $control_points)}
-										<iconify-icon icon="mdi:map-marker"></iconify-icon>
-									</h4>
+									<SheetField name="control_points" item={cp.id} link={false}>
+										<h4 slot="label" class="h4 whitespace-nowrap">
+											<span style:color="gray">#{cp.id}</span>
+											{get_cp_name(cp, $control_points)}
+											<iconify-icon icon="mdi:map-marker"></iconify-icon>
+										</h4>
+									</SheetField>
 									<div class="inline space-x-2 whitespace-nowrap">
 										{#if !is_first}
 											<button
@@ -346,8 +370,13 @@
 										/>
 									</div>
 
-									<div class="flex flex-row flex-wrap gap-2 items-center">
-										<label for="cp_name_{cp.id}">Ime:</label>
+									<SheetField
+										class="flex flex-row flex-wrap gap-2 items-center"
+										name="control_points"
+										keys={['name']}
+										item={cp.id}
+									>
+										<label slot="label" for="cp_name_{cp.id}">Ime:</label>
 										<input
 											class="flex-1 variant-soft p-1 w-auto input"
 											id="cp_name_{cp.id}"
@@ -355,10 +384,15 @@
 											placeholder={get_cp_name(cp, $control_points)}
 											bind:value={cp.options.name}
 										/>
-									</div>
+									</SheetField>
 
-									<div class="flex flex-row flex-wrap gap-2 items-center">
-										<label for="cp_kind_{cp.id}">Vrsta:</label>
+									<SheetField
+										class="flex flex-row flex-wrap gap-2 items-center"
+										name="control_points"
+										keys={['kind']}
+										item={cp.id}
+									>
+										<label slot="label" for="cp_kind_{cp.id}">Vrsta:</label>
 										<select
 											class="select variant-soft p-1 w-auto input"
 											id="cp_kind_{cp.id}"
@@ -372,23 +406,35 @@
 											<option value="point">Lomna točka</option>
 											<option value="skip">Skrita</option>
 										</select>
-									</div>
+									</SheetField>
 
 									{#if !['skip', 'point'].includes(cp.options.kind)}
-										<div class="flex flex-row flex-wrap gap-2 items-center">
-											<label for="cp_color_{cp.id}">Barva:</label>
+										<SheetField
+											class="flex flex-row flex-wrap gap-2 items-center"
+											name="control_points"
+											keys={['color']}
+											item={cp.id}
+										>
+											<label slot="label" for="cp_color_{cp.id}">Barva:</label>
 											<input
 												class="input !rounded-full !h-6 !w-6"
 												id="cp_color_{cp.id}"
 												type="color"
 												bind:value={cp.options.color}
 											/>
-										</div>
+										</SheetField>
 									{/if}
 
 									{#if cp.options.kind !== 'skip'}
-										<div class="flex flex-row flex-wrap gap-2 items-center">
-											<label for="cp_connect_next_{cp.id}">Povezava z naslednjim:</label>
+										<SheetField
+											class="flex flex-row flex-wrap gap-2 items-center"
+											name="control_points"
+											keys={['connect_next']}
+											item={cp.id}
+										>
+											<label slot="label" for="cp_connect_next_{cp.id}"
+												>Povezava z naslednjim:</label
+											>
 											<SlideToggle
 												name="cp_connect_next_{cp.id}"
 												bind:checked={cp.options.connect_next}
@@ -397,18 +443,23 @@
 												background="variant-soft"
 												active="bg-primary-500"
 											/>
-										</div>
+										</SheetField>
 
 										{#if cp.options.connect_next}
-											<div class="flex flex-row flex-wrap gap-2 items-center">
-												<label for="cp_color_line_{cp.id}">Barva povezave:</label>
+											<SheetField
+												class="flex flex-row flex-wrap gap-2 items-center"
+												name="control_points"
+												keys={['color_line']}
+												item={cp.id}
+											>
+												<label slot="label" for="cp_color_line_{cp.id}">Barva povezave:</label>
 												<input
 													class="input !rounded-full !h-6 !w-6"
 													id="cp_color_line_{cp.id}"
 													type="color"
 													bind:value={cp.options.color_line}
 												/>
-											</div>
+											</SheetField>
 										{/if}
 									{/if}
 								</div>

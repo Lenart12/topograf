@@ -13,6 +13,7 @@
 		reambulation_layers
 	} from '$lib/map_settings';
 	import FileInput from '$lib/FileInput.svelte';
+	import SheetField from '$lib/SheetField.svelte';
 	import proj4 from '$lib/proj';
 	import { reambulation_placed } from '$lib/reambulation';
 
@@ -161,8 +162,8 @@
 				</div>
 			</div>
 
-			<div class="card p-4 space-y-2">
-				<label for="reambulation_layer">
+			<SheetField class="card p-4 space-y-2" name="reambulation_layers">
+				<label slot="label" for="reambulation_layer">
 					<h4 class="h4">
 						Naloži reambulacijske sloje <iconify-icon icon="mdi:upload"></iconify-icon>
 					</h4>
@@ -198,7 +199,7 @@
 						</p>
 					</div>
 				{/if}
-			</div>
+			</SheetField>
 		</div>
 	</svelte:fragment>
 </AccordionItem>

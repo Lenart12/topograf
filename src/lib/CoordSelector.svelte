@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { LatLngExpression, Layer, Map, Marker, Polygon } from 'leaflet';
+	import type { LatLngExpression, Layer, Map, Marker } from 'leaflet';
 	import proj4 from '$lib/proj';
 	import * as dtk50 from '$lib/dtk50_borders';
 	import LeafletMap from './LeafletMap.svelte';
@@ -19,16 +19,18 @@
 	let L: typeof import('leaflet');
 	let map: Map;
 	let map_center_marker: Marker;
-	let map_border: Polygon;
+	let frames: Layer[] = [];
 
-	export let bounds: number[]; // Map area in D96/TM [w, s, e, n]
-	export let inside_border: boolean;
+	// Every sheet's map area in D96/TM [w, s, e, n], the active one has the centre marker
+	export let sheets: { bounds: number[]; inside: boolean }[];
+	export let active: number;
+	let _active: number;
 	export let ask_before_moving: boolean = false;
 
 	const dispatch = createEventDispatcher();
 
-	let draw_map_border: (bounds: number[], inside_border: boolean) => void;
-	let place_marker: (latlng: LatLngExpression) => void;
+	let draw_frames: (list: typeof sheets, active: number) => void;
+	let place_marker: (latlng: LatLngExpression, confirm?: boolean) => void;
 
 	const confirm_move = () => {
 		if (
@@ -119,17 +121,33 @@
 			interactive: false
 		}).addTo(map);
 
-		draw_map_border = ([w, s, e, n], inside_border) => {
-			const rectangle_latlng = [
-				[w, s],
-				[e, s],
-				[e, n],
-				[w, n]
-			].map((point) => proj4('EPSG:3794', 'EPSG:4326', point).reverse() as LatLngExpression);
-			if (map_border) map.removeLayer(map_border);
-			const color = inside_border ? 'black' : 'red';
-			map_border = L.polygon(rectangle_latlng, { color, fillColor: color, fillOpacity: 0.5 });
-			map_border.addTo(map);
+		// Other sheets dashed and lighter, numbered once there are several: a large see-through number in the middle,
+		// white with an outline in the frame's colour, so it reads on the dark fill and on the light map alike
+		draw_frames = (list, active) => {
+			frames.forEach((f) => f.remove());
+			frames = list.flatMap(({ bounds: [w, s, e, n], inside }, i) => {
+				const latlngs = [
+					[w, s],
+					[e, s],
+					[e, n],
+					[w, n]
+				].map((point) => proj4('EPSG:3794', 'EPSG:4326', point).reverse() as LatLngExpression);
+				const color = inside ? 'black' : 'red';
+				const frame = L.polygon(
+					latlngs,
+					i === active
+						? { color, fillColor: color, fillOpacity: 0.5 }
+						: { color, fillColor: color, fillOpacity: 0.2, weight: 2, dashArray: '6 4' }
+				).addTo(map);
+				if (list.length === 1) return [frame];
+				// An SVG stretched over the frame, so Leaflet scales the number with it, also while zooming
+				const [fw, fh] = [e - w, n - s];
+				const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+				svg.setAttribute('viewBox', `0 0 ${fw} ${fh}`);
+				svg.innerHTML = `<text x="${fw / 2}" y="${fh / 2}" text-anchor="middle" dominant-baseline="central" font-size="${fh * 0.6}" font-weight="800" fill="white" stroke="${color}" stroke-width="${fh / 40}" paint-order="stroke" opacity="0.6">${i + 1}</text>`;
+				const label = L.svgOverlay(svg, frame.getBounds(), { interactive: false }).addTo(map);
+				return [frame, label];
+			});
 		};
 
 		place_marker = (latlng: LatLngExpression, confirm: boolean | undefined = true) => {
@@ -170,11 +188,18 @@
 			place_marker(e.latlng);
 		});
 
+		_active = active;
 		place_marker([map_center_n, map_center_e]);
-		draw_map_border(bounds, inside_border);
+		draw_frames(sheets, active);
 	};
 
-	$: if (draw_map_border) draw_map_border(bounds, inside_border);
+	$: if (draw_frames) draw_frames(sheets, active);
+
+	// Another sheet: its centre, without asking, since no sheet moves
+	$: if (place_marker && active !== _active) {
+		_active = active;
+		place_marker([map_center_n, map_center_e], false);
+	}
 
 	$: (map_center_e !== _map_center_e || map_center_n !== _map_center_n) &&
 		place_marker &&
