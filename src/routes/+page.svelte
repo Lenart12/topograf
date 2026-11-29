@@ -12,7 +12,7 @@
 	import {
 		map_settings,
 		base_request,
-		grid_margin_m,
+		inside_border,
 		PAPER,
 		reambulation_layers
 	} from '$lib/map_settings';
@@ -25,7 +25,7 @@
 
 	export let data: PageData;
 
-	$: outside_border = $map_settings.inside_border === false;
+	$: outside_border = !$inside_border;
 	const outside_border_text =
 		'Območje karte sega čez mejo DTK50 (rdeča črta). Premakni ga znotraj meje, da lahko ustvariš karto.';
 
@@ -55,12 +55,11 @@
 	}, 500);
 	$: set_title($map_settings.map_center_n, $map_settings.map_center_e);
 
-	// The source map info goes once the settings no longer match it. The snapshot waits for the files and for
-	// CoordSelector to draw the area, which can come later
+	// The source map info goes once the settings no longer match it. The snapshot waits for the files
 	let source_key = '';
 	let prefill_loaded = false;
 	const snapshot = (key: string, loaded: boolean) => {
-		if (loaded && !source_key && !isNaN($map_settings.map_w)) source_key = key;
+		if (loaded && !source_key) source_key = key;
 	};
 	$: snapshot($request_key, prefill_loaded);
 	$: source_stale = source_key !== '' && $request_key !== source_key;
@@ -183,15 +182,13 @@
 					<CoordSelector
 						bind:map_center_e={$map_settings.map_center_e}
 						bind:map_center_n={$map_settings.map_center_n}
-						map_size_w_m={$base_request.map_size_w_m}
-						map_size_h_m={$base_request.map_size_h_m}
-						target_scale={$map_settings.target_scale}
-						margin_m={$grid_margin_m}
-						bind:map_e={$map_settings.map_e}
-						bind:map_n={$map_settings.map_n}
-						bind:map_s={$map_settings.map_s}
-						bind:map_w={$map_settings.map_w}
-						bind:inside_border={$map_settings.inside_border}
+						bounds={[
+							$base_request.map_w,
+							$base_request.map_s,
+							$base_request.map_e,
+							$base_request.map_n
+						]}
+						inside_border={$inside_border}
 						bind:ask_before_moving
 						on:confirmed_move={on_confirmed_move}
 					/>

@@ -7,7 +7,7 @@
 	import { get_cp_name } from '$lib';
 	import { onDestroy } from 'svelte';
 	import RequestProgressBar from './RequestProgressBar.svelte';
-	import { map_settings, base_request } from './map_settings';
+	import { map_settings, base_request, inside_border } from './map_settings';
 	import { layer_overlay, reambulation_placed, type ReambulationLayer } from './reambulation';
 	import {
 		control_points,
@@ -378,7 +378,7 @@
 				>
 			</div>
 		{/await}
-	{:else if $map_settings.inside_border}
+	{:else if $inside_border}
 		{#if !preview_correct}
 			{#if _map_w}
 				<div class="variant-soft-warning p-4 rounded-container-token text-center">

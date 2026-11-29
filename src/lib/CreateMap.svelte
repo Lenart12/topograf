@@ -2,7 +2,7 @@
 	import { FormatMapCreateRequest } from '$lib/api/dto';
 	import { control_points_json } from '$lib/control_points';
 	import { markings, request_key } from '$lib/markings';
-	import { map_settings, base_request, reambulation_layers } from '$lib/map_settings';
+	import { map_settings, base_request, inside_border, reambulation_layers } from '$lib/map_settings';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 
 	let create_map_progress_id: string;
@@ -89,7 +89,7 @@
 			{#if !created_map_id || stale || create_error}
 				<button
 					class="btn variant-filled-primary"
-					disabled={$map_settings.inside_border === false}
+					disabled={!$inside_border}
 					on:click={get_map}
 					>{create_error
 						? 'Poskusi še enkrat'

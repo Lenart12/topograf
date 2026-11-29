@@ -4,7 +4,7 @@
 	import { Accordion, AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import MapPreview from '$lib/MapPreview.svelte';
 	import { get_cp_name } from '$lib';
-	import { map_settings } from '$lib/map_settings';
+	import { base_request, map_settings } from '$lib/map_settings';
 	import { markings } from '$lib/markings';
 	import proj4 from '$lib/proj';
 	import type { ControlPointsConfig } from '$lib/api/dto';
@@ -25,10 +25,10 @@
 
 	$: cps_outside = $control_points.filter(
 		({ options: { e, n } }) =>
-			e < $map_settings.map_w ||
-			e > $map_settings.map_e ||
-			n < $map_settings.map_s ||
-			n > $map_settings.map_n
+			e < $base_request.map_w ||
+			e > $base_request.map_e ||
+			n < $base_request.map_s ||
+			n > $base_request.map_n
 	).length;
 
 	let import_error = '';
@@ -428,10 +428,10 @@
 						class="btn variant-filled-primary"
 						on:click={() => {
 							const json = control_points_json([
-								$map_settings.map_w,
-								$map_settings.map_s,
-								$map_settings.map_e,
-								$map_settings.map_n
+								$base_request.map_w,
+								$base_request.map_s,
+								$base_request.map_e,
+								$base_request.map_n
 							]);
 							const blob = new Blob([json], { type: 'application/json' });
 							const url = URL.createObjectURL(blob);

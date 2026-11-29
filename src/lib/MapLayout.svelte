@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { AccordionItem } from '@skeletonlabs/skeleton';
-	import { map_settings } from '$lib/map_settings';
+	import { base_request, map_settings } from '$lib/map_settings';
 
 	const sizes = [
 		['a5', 'A5'],
@@ -45,8 +45,6 @@
 		$map_settings.custom_w_cm <= 100 &&
 		$map_settings.custom_h_cm >= 10 &&
 		$map_settings.custom_h_cm <= 100;
-	$: area_known =
-		$map_settings.map_e && $map_settings.map_n && $map_settings.map_s && $map_settings.map_w;
 </script>
 
 <AccordionItem open>
@@ -223,13 +221,11 @@
 					/>
 				</label>
 			</div>
-			{#if area_known}
-				<p class="text-sm opacity-70">
-					Območje D96/TM: e {fmt_int($map_settings.map_w)} – {fmt_int($map_settings.map_e)} m, n {fmt_int(
-						$map_settings.map_s
-					)} – {fmt_int($map_settings.map_n)} m
-				</p>
-			{/if}
+			<p class="text-sm opacity-70">
+				Območje D96/TM: e {fmt_int($base_request.map_w)} – {fmt_int($base_request.map_e)} m, n {fmt_int(
+					$base_request.map_s
+				)} – {fmt_int($base_request.map_n)} m
+			</p>
 		</div>
 	</svelte:fragment>
 </AccordionItem>

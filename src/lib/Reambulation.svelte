@@ -29,7 +29,7 @@
 
 	const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
 	$: areas = new Map($reambulation_placed.map((l) => [l.file, l.bounds]));
-	$: area = [$map_settings.map_w, $map_settings.map_s, $map_settings.map_e, $map_settings.map_n];
+	$: area = [$base_request.map_w, $base_request.map_s, $base_request.map_e, $base_request.map_n];
 
 	// Where the last move put the map, warned about while the map stays there but the area differs
 	let moved_to: { bounds: number[]; lat: number; lon: number } | undefined;
@@ -44,9 +44,10 @@
 		const [w, s, e, n] = bounds;
 		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [(w + e) / 2, (s + n) / 2]);
 		$map_settings = { ...$map_settings, postavitev: e - w >= n - s ? 'l' : 'p' };
-		const m = get(grid_margin_m);
+		const paper_w = get(base_request).map_size_w_m;
+		const m = grid_margin_m($map_settings, paper_w);
 		// Edges are rounded to metres, a few units of scale off, so round to the nearest 50
-		const scale = Math.round((e - w) / (get(base_request).map_size_w_m - m[1] - m[3]) / 50) * 50;
+		const scale = Math.round((e - w) / (paper_w - m[1] - m[3]) / 50) * 50;
 		$map_settings = {
 			...$map_settings,
 			map_center_n: lat,

@@ -5,21 +5,9 @@ import type { PathLike } from "node:fs";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { booleanContains } from "@turf/boolean-contains";
-import proj4 from "$lib/proj";
-import { dtk50_pages_border } from "$lib/dtk50_borders";
+import { inside_dtk50 } from "$lib/dtk50_borders";
 
 export type RequestType = 'map_preview' | 'create_map' | 'map_reambulation';
-
-// Same check as the map selector (CoordSelector), for any raster layer; GeoJSON wants [lng, lat] and a closed ring
-const dtk50_border = {
-  type: 'Polygon' as const,
-  coordinates: [[...dtk50_pages_border, dtk50_pages_border[0]].map(([lat, lng]) => [lng, lat])]
-};
-function inside_dtk50(w: number, s: number, e: number, n: number) {
-  const corners = [[w, s], [e, s], [e, n], [w, n], [w, s]].map((p) => proj4('EPSG:3794', 'EPSG:4326', p));
-  return booleanContains(dtk50_border, { type: 'Polygon', coordinates: [corners] });
-}
 
 class MapBaseRequest {
   id: string = '';
