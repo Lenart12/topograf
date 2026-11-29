@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
+	import { onDestroy } from 'svelte';
 	import { map_settings } from '$lib/map_settings';
 
 	// Applied on release, so dragging does not request a preview for every step
 	let pas_mix: number;
-	$: pas_mix = $map_settings.pas_mix; // Also when set from code, e.g. editing an existing map
+	// Also when set from code, e.g. editing an existing map
+	onDestroy(map_settings.subscribe((s) => (pas_mix = s.pas_mix)));
 
 	$: raster_managed_epsg = $map_settings.raster_type === 'dtk25';
 </script>
