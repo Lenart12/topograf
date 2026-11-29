@@ -151,7 +151,10 @@
 	<meta property="twitter:url" content="{data.request_origin}/maps/{data.map_config.id}" />
 	<meta property="twitter:title" content="Topograf - {naslov}" />
 	<meta property="twitter:description" content="Topografska karta ustvarjena s Topografom" />
-	<meta property="twitter:image" content="{data.request_origin}/topograf-logo.webp" />
+	<meta
+		property="twitter:image"
+		content="{data.request_origin}/maps/{data.map_config.id}/thumbnail.webp"
+	/>
 </svelte:head>
 
 <main>
