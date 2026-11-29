@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { onMount } from 'svelte';
 	import proj4 from '$lib/proj';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
@@ -67,14 +68,16 @@
 		}, 1500);
 	};
 	const course_length = legs.reduce((sum: number, leg) => sum + (leg ?? 0), 0);
+	const sheets = [c, ...(c.extra_sheets ?? []).map((o) => ({ ...c, ...o }))];
 	// Older maps may miss some fields, rows without a value are not shown
 	const map_properties = [
 		['Merilo', `1 : ${fmt_int(c.target_scale)}`],
 		['Velikost', `${fmt_cm(c.map_size_w_m)} × ${fmt_cm(c.map_size_h_m)} cm`],
-		[
-			'Območje (D96/TM)',
-			`e ${fmt_int(c.map_w)} – ${fmt_int(c.map_e)} m, n ${fmt_int(c.map_s)} – ${fmt_int(c.map_n)} m`
-		],
+		['Listi', sheets.length > 1 ? `${sheets.length}` : ''],
+		...sheets.map((s, i) => [
+			sheets.length > 1 ? `Območje lista ${i + 1} (D96/TM)` : 'Območje (D96/TM)',
+			`e ${fmt_int(s.map_w)} – ${fmt_int(s.map_e)} m, n ${fmt_int(s.map_s)} – ${fmt_int(s.map_n)} m`
+		]),
 		[
 			'Rasterski sloj',
 			(c.raster_type !== undefined ? raster_names[c.raster_type] : '') +
@@ -261,7 +264,10 @@
 								<a class="anchor" href="{c.id}/map.pdf">Prenesi PDF</a>
 							</object>
 						{:else}
-							<img class="w-full" src="{c.id}/thumbnail.webp" alt="Predogled karte {naslov}" />
+							<div class="relative">
+								<img class="w-full" src="{c.id}/thumbnail.webp" alt="Predogled karte {naslov}" />
+								<SheetBadge count={sheets.length} />
+							</div>
 						{/if}
 					</section>
 				{/if}

@@ -75,7 +75,22 @@ export interface CreateMapCreateRequest extends CreateMapBaseRequest {
   slikad?: File
   reambulation_layers?: FileList
   control_points: string; // ControlPointsConfig as JSON string
+  cp_range?: [number, number]; // the points this sheet draws (first, last index), all when unset
+  sheet_label?: false; // no "List k/n" on the sheets, sent only then so other maps keep their ids
+  // Sheets after the first: what each changes (JSON) and its files under extra_sheets.<i>.<key>
+  extra_sheets?: { json: string; files: [string, File][] };
 }
+
+// What a sheet after the first can change, the rest is sheet 1's (create_map/dto.py SheetOverride)
+export const SHEET_KEYS = [
+  'map_w', 'map_s', 'map_e', 'map_n', 'map_size_w_m', 'map_size_h_m', 'epsg', 'raster_type', 'zoom_adjust', 'pas_mix',
+  'target_scale', 'edge_wgs84', 'layout', 'box_corner', 'mag_north', 'naslov1', 'naslov2', 'dodatno'
+] as const;
+// Present in a sheet's JSON when the sheet has its own, the files follow under extra_sheets.<i>.<key>
+export const SHEET_FILE_KEYS = ['slikal', 'slikad', 'reambulation_layers'] as const;
+export const CP_STYLE_KEYS = ['cp_size', 'cp_name_shadow', 'cp_center_dot', 'cp_line_start_offset', 'cp_font'] as const;
+// A point's look, by its index in control_points.cps; its position is the same on every sheet
+export const POINT_STYLE_KEYS = ['name', 'kind', 'color', 'color_line', 'connect_next'] as const;
 
 function FormatMapBaseRequest(c: CreateMapBaseRequest) {
   const fd = new FormData();
@@ -122,5 +137,11 @@ export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
     }
   }
   fd.append('control_points', c.control_points);
+  if (c.cp_range) fd.append('cp_range', JSON.stringify(c.cp_range));
+  if (c.sheet_label === false) fd.append('sheet_label', 'false');
+  if (c.extra_sheets) {
+    fd.append('extra_sheets', c.extra_sheets.json);
+    for (const [key, file] of c.extra_sheets.files) fd.append(key, file);
+  }
   return fd;
 }

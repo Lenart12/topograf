@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/stores';
 	import { replaceState } from '$app/navigation';
@@ -160,9 +161,10 @@
 	<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
 		{#each filtered.slice(0, shown) as e (e.id)}
 			<section class="card variant-soft overflow-hidden flex flex-col">
-				<a href="/admin/maps/{e.id}" class="aspect-[4/3] flex items-center justify-center">
+				<a href="/admin/maps/{e.id}" class="aspect-[4/3] flex items-center justify-center relative">
 					{#if is_map(e)}
 						<img loading="lazy" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" class="w-full h-full object-contain" />
+						<SheetBadge count={e.sheets} />
 					{:else}
 						<iconify-icon icon="mdi:alert-circle-outline" class="text-4xl text-error-500"></iconify-icon>
 					{/if}

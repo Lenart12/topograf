@@ -35,13 +35,14 @@ class ProgressTracker:
             self.on_progress(value * self.range + self.min_value)
             self._last_value = value
 
-    def sub(self, min_value, max_value):
+    def sub(self, min_value, max_value, prefix=''):
         """
-        Create a sub-progress tracker. The sub-progress will step over the range [min_value, max_value]
+        Create a sub-progress tracker. The sub-progress will step over the range [min_value, max_value],
+        its messages start with prefix (and so do those of its own sub-trackers)
         """
         def on_progress(value):
             self.step(value * (max_value - min_value) + min_value)
-        return ProgressTracker(0, 1, on_progress, self.on_message)
+        return ProgressTracker(0, 1, on_progress, lambda message: self.msg(prefix + message))
     
     def over_range(self, min_value, max_value, iterable):
         """

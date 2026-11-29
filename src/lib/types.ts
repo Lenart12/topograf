@@ -18,6 +18,7 @@ export type CreatedMapConf = {
   layout?: 'footer' | 'full_page';
   box_corner?: 'nw' | 'ne' | 'sw' | 'se';
   mag_north?: boolean;
+  sheet_label?: boolean;
   raster_type?: string;
   pas_mix?: number;
   control_points?: { cps: ControlPointOptions[] };
@@ -25,6 +26,9 @@ export type CreatedMapConf = {
   slikad: string | null;
   map_id: string;
   id: string;
+  cp_range?: [number, number];
+  // Sheets after the first, each only with what it changes (see create_map/dto.py SheetOverride)
+  extra_sheets?: Partial<Omit<CreatedMapConf, 'extra_sheets'>>[];
 };
 
 export type GetMapOptions = (L: typeof import('leaflet')) => MapOptions;
@@ -45,6 +49,7 @@ export type AdminMapEntry = {
   size_w_m: number;
   size_h_m: number;
   cps: number;
+  sheets: number;
   cp_report: boolean;
   reambulation: number;
   pas_mix: number;

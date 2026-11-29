@@ -128,6 +128,57 @@ class MapReambulationRequest(MapBaseRequest):
     request_type: Literal["map_reambulation"]
 
 
+# What a sheet after the first one changes, only the keys it sets (see MapCreateRequest.sheets)
+class CpStyle(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: Optional[str] = None
+    kind: Optional[ControlPointKind] = None
+    color: Optional[str] = None
+    color_line: Optional[str] = None
+    connect_next: Optional[bool] = None
+
+
+class SheetControlPoints(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    cp_size: Optional[float] = None
+    cp_name_shadow: Optional[bool] = None
+    cp_center_dot: Optional[bool] = None
+    cp_line_start_offset: Optional[float] = None
+    cp_font: Optional[ControlPointFont] = None
+    cps: dict[int, CpStyle] = {}  # by the point's index in the course
+
+
+class SheetOverride(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    map_w: Optional[float] = None
+    map_s: Optional[float] = None
+    map_e: Optional[float] = None
+    map_n: Optional[float] = None
+    map_size_w_m: Optional[float] = None
+    map_size_h_m: Optional[float] = None
+    epsg: Optional[str] = None
+    raster_type: Optional[RasterType] = None
+    raster_source: Optional[str] = None
+    zoom_adjust: Optional[int] = None
+    pas_mix: Optional[int] = None
+    target_scale: Optional[int] = None
+    edge_wgs84: Optional[bool] = None
+    layout: Optional[Layout] = None
+    box_corner: Optional[Literal["nw", "ne", "sw", "se"]] = None
+    mag_north: Optional[bool] = None
+    naslov1: Optional[str] = None
+    naslov2: Optional[str] = None
+    dodatno: Optional[str] = None
+    slikal: Optional[str] = None
+    slikad: Optional[str] = None
+    reambulation_layers: Optional[list[str]] = None
+    control_points: Optional[SheetControlPoints] = None
+    cp_range: Optional[Tuple[int, int]] = None
+
+
+MAX_SHEETS = 5  # Same as src/lib/sheets.ts
+
+
 class MapCreateRequest(MapBaseRequest):
     request_type: Literal["create_map"]
     target_scale: int
@@ -144,6 +195,26 @@ class MapCreateRequest(MapBaseRequest):
     control_points: ControlPointsConfig
     dmv125_folder: str
     regenerate: bool = False # Recreating an expired map, its points may lie outside (older maps allowed it)
+    cp_range: Optional[Tuple[int, int]] = None  # The points this sheet draws (first, last), all when unset
+    sheet_label: bool = True  # "List k/n" above the scale bar of a map with several sheets
+    extra_sheets: List[SheetOverride] = Field([], max_length=MAX_SHEETS - 1)
+
+    def sheets(self) -> List['MapCreateRequest']:
+        """Every sheet as a full request: this one, then each extra sheet's values over it. The course is shared,
+        an extra sheet only restyles its points; cp_range is the one value a sheet does not inherit."""
+        base = self.model_dump(exclude={'extra_sheets', 'cp_range'})
+        out = [self]
+        for o in self.extra_sheets:
+            d = o.model_dump(exclude_unset=True)
+            cp = d.pop('control_points', {})
+            styles = cp.pop('cps', {})
+            if any(not 0 <= i < len(self.control_points.cps) for i in styles):
+                raise ValueError('Slog kontrolne točke na listu se ne ujema s točkami')
+            control_points = {**base['control_points'], **cp}
+            control_points['cps'] = [{**c, **styles.get(i, {})} for i, c in enumerate(base['control_points']['cps'])]
+            # The points were checked against all sheets together
+            out.append(MapCreateRequest.model_validate({**base, **d, 'control_points': control_points, 'regenerate': True}))
+        return out
 
     @field_validator('target_scale')
     @classmethod
@@ -153,11 +224,15 @@ class MapCreateRequest(MapBaseRequest):
         return v
 
     @model_validator(mode='after')
-    def validate_control_points_inside(self) -> 'MapCreateRequest':
-        # Points far off the map would only cost report previews and tile downloads, 500 m slack like validation.ts
+    def validate_sheets(self) -> 'MapCreateRequest':
+        sheets = self.sheets()
+        for s in sheets:
+            if s.cp_range and not 0 <= s.cp_range[0] <= s.cp_range[1] < len(self.control_points.cps):
+                raise ValueError('Razpon kontrolnih točk na listu je napačen')
+        # Points far off every sheet would only cost report previews and tile downloads, 500 m slack like validation.ts
         for cp in self.control_points.cps:
-            if not self.regenerate and not (self.map_w - 500 <= cp.e <= self.map_e + 500 and self.map_s - 500 <= cp.n <= self.map_n + 500):
-                raise ValueError('Kontrolna točka je izven območja karte')
+            if not self.regenerate and not any(s.map_w - 500 <= cp.e <= s.map_e + 500 and s.map_s - 500 <= cp.n <= s.map_n + 500 for s in sheets):
+                raise ValueError('Kontrolna točka je izven območja vseh listov karte' if len(sheets) > 1 else 'Kontrolna točka je izven območja karte')
         return self
 
     @field_validator('naslov1')

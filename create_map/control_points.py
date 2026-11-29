@@ -17,7 +17,8 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
 
 OVERPRINT_SHOW_THROUGH = 0.2 # Share of the multiply overprint, the rest is the plain purple
 
-def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress):
+def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress, cp_range=None):
+    """Draws the points in cp_range (first, last index), all of them when None. Names count over the whole course."""
     cp_size_real = control_point_settings.cp_size
     control_points = control_point_settings.cps
 
@@ -118,9 +119,13 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
              x + r, y + r),
              outline=col, width=cp_lines_width_px)
         
+    first, last = cp_range or (0, cp_count - 1)
+    in_range = lambda i: first <= i <= last
+
     def is_connected(i):
+        # Both ends on this sheet, so the last point only wraps to the first when the sheet has the whole course
         cp, nxt = control_points[i], next_cp(i)
-        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP
+        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP and in_range(i) and in_range((i + 1) % cp_count)
 
     def line_segment(from_cp: dto.ControlPointOptions, to_cp: dto.ControlPointOptions):
         theta = math.atan2(to_cp.y - from_cp.y, to_cp.x - from_cp.x)
@@ -145,7 +150,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
             return shapely.Polygon(triangle_points(cp)).buffer(cp_lines_width_px / 2)
         return shapely.Point(cp.x, cp.y).buffer(max(cp_radius(cp, 0), cp_dot_size_px))
 
-    visible = [i for i, cp in enumerate(control_points) if cp.kind != dto.ControlPointKind.SKIP]
+    visible = [i for i, cp in enumerate(control_points) if cp.kind != dto.ControlPointKind.SKIP and in_range(i)]
     segments = {i: line_segment(control_points[i], next_cp(i)) for i in visible if is_connected(i)}
     segments = {i: seg for i, seg in segments.items() if seg is not None}
     segment_shapes = [shapely.LineString([seg[:2], seg[2:]]).buffer(cp_lines_width_px / 2) for seg in segments.values()]
@@ -258,6 +263,11 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     if map_supersample > 1:
         # Premultiplied while resampling, so transparent pixels don't darken the edges
         cp_img = cp_img.convert('RGBa').resize(map_img.size, Image.Resampling.LANCZOS).convert('RGBA')
+    # Nothing of the course on the frame and the margin around the map
+    inside = Image.new('L', map_img.size, 0)
+    ImageDraw.Draw(inside).rectangle([round(c / map_supersample) for c in frame.bounds], fill=255)
+    for layer in (cp_img, name_img):
+        layer.putalpha(ImageChops.multiply(layer.getchannel('A'), inside))
     overprint(cp_img)
     del cp_img
     if control_point_settings.cp_name_shadow:

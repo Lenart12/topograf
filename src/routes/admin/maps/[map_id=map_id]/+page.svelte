@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import FootprintMap from '$lib/admin/FootprintMap.svelte';
 	import {
@@ -98,7 +99,10 @@
 {#if data.files.some((f) => f.name === 'thumbnail.webp')}
 	<section class="card variant-soft p-4 space-y-2">
 		<h3 class="h3">Predogled <iconify-icon icon="mdi:image-outline"></iconify-icon></h3>
-		<img class="w-full" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" />
+		<div class="relative">
+			<img class="w-full" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" />
+			<SheetBadge count={e.sheets} />
+		</div>
 	</section>
 {/if}
 

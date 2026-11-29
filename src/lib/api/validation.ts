@@ -2,7 +2,9 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
+import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS } from "./dto";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
+import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { inside_dtk50 } from "$lib/dtk50_borders";
@@ -105,6 +107,59 @@ export class MapReambulationRequest extends MapBaseRequest {
   }
 }
 
+function parse_json(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error('Listi niso v pravilni obliki (JSON)');
+  }
+}
+
+function parse_range(v: unknown, cp_count: number): [number, number] {
+  if (!Array.isArray(v) || v.length !== 2 || !v.every(Number.isInteger) || !(0 <= v[0] && v[0] <= v[1] && v[1] < cp_count))
+    throw new Error('Razpon kontrolnih točk na listu je napačen');
+  return [v[0], v[1]];
+}
+
+const KINDS = ['circle', 'triangle', 'directed_triangle', 'finish', 'dot', 'skip', 'point'];
+// A sheet's own point style: style keys of control_points, and per point (by index) its own look
+function check_sheet_points(v: unknown, cp_count: number) {
+  const wrong = () => { throw new Error('Slog kontrolnih točk na listu je napačen'); };
+  const is_object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+  if (!is_object(v)) return wrong();
+  for (const [k, x] of Object.entries(v)) {
+    if (k === 'cps') continue;
+    if (!(CP_STYLE_KEYS as readonly string[]).includes(k)) wrong();
+    if (k === 'cp_font' ? !['sans', 'serif'].includes(x as string)
+      : k === 'cp_size' || k === 'cp_line_start_offset' ? !(typeof x === 'number' && x >= 0 && x <= 0.05)
+        : typeof x !== 'boolean') wrong();
+  }
+  if (v.cps === undefined) return v;
+  if (!is_object(v.cps)) return wrong();
+  for (const [i, style] of Object.entries(v.cps)) {
+    if (!/^\d+$/.test(i) || Number(i) >= cp_count || !is_object(style)) wrong();
+    for (const [k, x] of Object.entries(style as Record<string, unknown>)) {
+      if (!(POINT_STYLE_KEYS as readonly string[]).includes(k)) wrong();
+      if (k === 'kind' ? !KINDS.includes(x as string)
+        : k === 'name' ? !(typeof x === 'string' && x.length <= 30)
+          : k === 'connect_next' ? typeof x !== 'boolean'
+            : !(typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x))) wrong();
+    }
+  }
+  return v;
+}
+
+// create_map/raster.py strips the "<md5>-" prefix to get the layer name
+async function get_layers(tfd: TopoFormData, key: string) {
+  const layers: string[] = [];
+  for (const file of tfd.fd.getAll(key)) {
+    if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za reambulacijo`);
+    if (file.name.includes('/') || file.name.includes('\\')) throw new Error(`Napačno ime datoteke za reambulacijo`);
+    layers.push(await tfd.add_upload(file, (hash) => `${hash}-${file.name}`));
+  }
+  return layers;
+}
+
 export class MapCreateRequest extends MapBaseRequest {
   target_scale: number;
   edge_wgs84: boolean;
@@ -120,6 +175,10 @@ export class MapCreateRequest extends MapBaseRequest {
   control_points: ControlPointsConfig;
   dmv125_folder: PathLike;
   regenerate: boolean;
+  // Left unset on single sheet maps, so their ids stay what they were
+  cp_range?: [number, number];
+  sheet_label?: false;
+  extra_sheets?: Record<string, unknown>[];
 
   private constructor(tfd: TopoFormData, regenerate: boolean) {
     // Regenerating an expired map keeps its area and points as they were, older maps allowed them anywhere
@@ -151,10 +210,6 @@ export class MapCreateRequest extends MapBaseRequest {
     if (!Array.isArray(this.control_points.cps)) throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
     // Same limits as create_map/dto.py: each point costs a report preview, far-off points only cost tile downloads
     if (this.control_points.cps.length > 100) throw new Error('Preveč kontrolnih točk (max 100)');
-    for (const cp of this.control_points.cps) {
-      if (!regenerate && !(cp.e >= this.map_w - 500 && cp.e <= this.map_e + 500 && cp.n >= this.map_s - 500 && cp.n <= this.map_n + 500))
-        throw new Error('Kontrolna točka je izven območja karte');
-    }
     this.dmv125_folder = DMV125_FOLDER;
   }
 
@@ -163,12 +218,42 @@ export class MapCreateRequest extends MapBaseRequest {
     const validated = new MapCreateRequest(tfd, regenerate);
     validated.slikal = await tfd.get_file('slikal');
     validated.slikad = await tfd.get_file('slikad');
-    for (const file of fd.getAll('reambulation_layers')) {
-      if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za reambulacijo`);
-      if (file.name.includes('/') || file.name.includes('\\')) throw new Error(`Napačno ime datoteke za reambulacijo`);
-      // create_map/raster.py strips the "<md5>-" prefix to get the layer name
-      validated.reambulation_layers.push(await tfd.add_upload(file, (hash) => `${hash}-${file.name}`));
+    validated.reambulation_layers = await get_layers(tfd, 'reambulation_layers');
+    const cp_count = validated.control_points.cps.length;
+    if (fd.has('cp_range')) validated.cp_range = parse_range(parse_json(tfd.get('cp_range')), cp_count);
+    if (fd.has('sheet_label') && tfd.get('sheet_label') === 'false') validated.sheet_label = false;
+
+    // Each sheet after the first is checked as a full request: sheet 1's form with the sheet's values over it
+    const sheets: MapCreateRequest[] = [validated];
+    if (fd.has('extra_sheets')) {
+      const extra = parse_json(tfd.get('extra_sheets'));
+      if (!Array.isArray(extra) || extra.length > MAX_SHEETS - 1) throw new Error(`Listi so napačni (največ ${MAX_SHEETS})`);
+      validated.extra_sheets = [];
+      for (const [i, o] of extra.entries()) {
+        if (typeof o !== 'object' || o === null || Array.isArray(o)) throw new Error('List je napačen');
+        const allowed: string[] = [...SHEET_KEYS, ...SHEET_FILE_KEYS, 'control_points', 'cp_range'];
+        const wrong = Object.keys(o).find((k) => !allowed.includes(k));
+        if (wrong) throw new Error(`Nastavitve ${wrong} ni mogoče spremeniti na listu`);
+        const sfd = new FormData();
+        for (const [k, v] of fd) if (!k.startsWith('extra_sheets') && k !== 'cp_range') sfd.append(k, v);
+        for (const k of SHEET_KEYS) if (k in o) sfd.set(k, String(o[k]));
+        const sheet = new MapCreateRequest(new TopoFormData(sfd), regenerate);
+        const out: Record<string, unknown> = {};
+        for (const k of SHEET_KEYS) if (k in o) out[k] = sheet[k];
+        if ('raster_type' in o) out.raster_source = sheet.raster_source;
+        for (const k of ['slikal', 'slikad'] as const) if (k in o) out[k] = await tfd.get_file(`extra_sheets.${i}.${k}`);
+        if ('reambulation_layers' in o) out.reambulation_layers = await get_layers(tfd, `extra_sheets.${i}.reambulation_layers`);
+        if ('control_points' in o) out.control_points = check_sheet_points(o.control_points, cp_count);
+        if ('cp_range' in o) out.cp_range = parse_range(o.cp_range, cp_count);
+        validated.extra_sheets.push(out);
+        sheets.push(sheet);
+      }
     }
+    // Same 500 m slack as create_map/dto.py: far-off points only cost report previews and tile downloads
+    const near = (cp: { e: number; n: number }, s: MapCreateRequest) =>
+      cp.e >= s.map_w - 500 && cp.e <= s.map_e + 500 && cp.n >= s.map_s - 500 && cp.n <= s.map_n + 500;
+    for (const cp of validated.control_points.cps)
+      if (!regenerate && !sheets.some((s) => near(cp, s))) throw new Error(sheets.length > 1 ? 'Kontrolna točka je izven območja vseh listov karte' : 'Kontrolna točka je izven območja karte');
     validated.#uploads = tfd.uploads;
 
     validated.id = get_request_id(validated);
@@ -189,6 +274,10 @@ export class MapCreateRequest extends MapBaseRequest {
     this.slikal = moved(this.slikal as string);
     this.slikad = moved(this.slikad as string);
     this.reambulation_layers = this.reambulation_layers.map(moved);
+    for (const o of this.extra_sheets ?? []) {
+      for (const k of ['slikal', 'slikad']) if (typeof o[k] === 'string') o[k] = moved(o[k] as string);
+      if (Array.isArray(o.reambulation_layers)) o.reambulation_layers = o.reambulation_layers.map(moved);
+    }
   }
 
   async remove_uploads() {

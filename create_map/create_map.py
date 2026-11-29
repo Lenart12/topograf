@@ -427,7 +427,7 @@ def paste_logos(map_img, logos, cx, cy, title_w, margin):
     if logo_d:
         map_img.paste(logo_d, (int(cx + title_w / 2 + margin), int(cy - logo_d.size[1] / 2)), logo_d if logo_d.mode == 'RGBA' else None)
 
-def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, target_scale, two_rows, real_to_map_tr, pt: ProgressTracker = NoProgress):
+def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, target_scale, two_rows, real_to_map_tr, sheet_label, pt: ProgressTracker = NoProgress):
     """Markings in the footer below the map: scale and map info left, sources right, title and logos between them
     (or on their own row above on narrow paper). bbox (left, top, right, bottom) in meters on the paper."""
     map_draw = ImageDraw.Draw(map_img)
@@ -446,8 +446,10 @@ def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, t
 
     logger.info('Drawing map info.')
     y = scale_p1[1]
-    for txt in info[::-1]:
+    for i, txt in enumerate(info[::-1]):
         map_draw.text((scale_p1[0] + 10, y), txt, anchor='lb', fill='black', font=map_info_font)
+        if i == 2 and sheet_label: # Above the scale, on the third info line from the bottom
+            map_draw.text((scale_p0[0], y), sheet_label, anchor='lb', fill='black', font=map_info_font)
         y -= map_info_font.getbbox(txt)[3]
     x, y = real_to_map_tr.colrow(bbox[2], bbox[3])
     for txt in source[::-1]:
@@ -492,7 +494,7 @@ def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, t
     paste_logos(map_img, logos, cx, (y0 + y1) / 2, title_w, logo_margin)
     pt.step(1)
 
-def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slikad, info, source, target_scale):
+def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slikad, info, source, target_scale, sheet_label):
     """Markings in a white box in a corner of the map (grid_rect in pixels), sized to its content: the title row,
     below it the scale and map info left and the sources right, or the sources under the map info on narrow maps"""
     map_draw = ImageDraw.Draw(map_img)
@@ -555,6 +557,8 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
         bottom -= len(source) * line_h + pad
     for i, txt in enumerate(info[::-1]):
         map_draw.text((x + pad + scale_len + 10, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
+    if sheet_label: # Above the scale, on the third info line from the bottom
+        map_draw.text((x + pad, bottom - 2 * line_h), sheet_label, fill='black', anchor='ld', font=info_font)
     draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)
 
 def draw_preview_grid(grid_img, bounds, epsg, pt: ProgressTracker = NoProgress):
@@ -664,16 +668,22 @@ def draw_mag_north(grid_img, grid_angle):
             mask[rows[inside], col[inside]] = np.round(cover[inside] * 255)
     grid_img.paste((0, 160, 227), (0, 0, w, h), Image.fromarray(mask))
 
-def georeference_pdf(pdf_bytes, map_px, grid_rect, bounds):
-    """ISO 32000 geospatial viewport over the map frame (grid_rect in map pixels, bounds in D96/TM), so QGIS and GPS
-    apps place the printed map"""
+def georeference_pdf(pdf_bytes, pages):
+    """ISO 32000 geospatial viewport over each page's map frame, so QGIS and GPS apps place the printed map.
+    pages: (map size in px, grid rect in map pixels, bounds in D96/TM) per page"""
     pdf = pikepdf.open(io.BytesIO(pdf_bytes))
-    page = pdf.pages[0]
+    crs = pyproj.CRS.from_epsg(3794)
+    to_geo = pyproj.Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True)
+    for page, georef in zip(pdf.pages, pages):
+        set_viewport(page, *georef, crs, to_geo)
+    out = io.BytesIO()
+    pdf.save(out)
+    return out.getvalue()
+
+def set_viewport(page, map_px, grid_rect, bounds, crs, to_geo):
     page_w, page_h = float(page.mediabox[2]), float(page.mediabox[3])
     scale = page_w / map_px[0]
     x0, y0, x1, y1 = grid_rect
-    crs = pyproj.CRS.from_epsg(3794)
-    to_geo = pyproj.Transformer.from_crs(crs, crs.geodetic_crs, always_xy=True)
     w, s, e, n = bounds
     # Unit square corners of the viewport (bottom-left, top-left, top-right, bottom-right) and their lat, lon
     corners = [(w, s), (w, n), (e, n), (e, s)]
@@ -693,9 +703,43 @@ def georeference_pdf(pdf_bytes, map_px, grid_rect, bounds):
             PDU=[pikepdf.Name.M, pikepdf.Name.SQM, pikepdf.Name.DEG],
         ),
     )])
-    out = io.BytesIO()
-    pdf.save(out)
-    return out.getvalue()
+
+def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker = NoProgress):
+    """One sheet's page: raster, grid, its control points and markings. Returns the image, the map frame in its
+    pixels and the reambulation layers kept in inputs_dir"""
+    pt.msg('Pridobivanje podatkov')
+    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
+
+    if r.mag_north:
+        declination, grid_angle = mag_declination((r.map_w + r.map_e) / 2, (r.map_s + r.map_n) / 2, datetime.date.today())
+        draw_mag_north(grid_img, grid_angle)
+
+    pt.msg('Risanje mreže')
+    skip_grid_lines = r.raster_type == dto.RasterType.DTK25
+    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
+
+    if len(r.control_points.cps) > 0:
+        pt.msg('Risanje KT')
+        draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7), r.cp_range)
+
+    # After the control points, the markings box covers the course under it
+    pt.msg('Risanje oznak')
+    info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
+    if r.mag_north:
+        degrees = f'{abs(declination):.1f}'.replace('.', ',')
+        info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
+    sheet_label = f'List {k + 1}/{n}' if n > 1 and r.sheet_label else ''
+    gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
+    grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
+    if r.layout == 'footer':
+        footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
+        draw_footer(map_img, footer_bbox, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, sheet_label, pt.sub(0.7, 0.8))
+    else:
+        draw_markings_box(map_img, grid_rect, r.box_corner, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, sheet_label)
+
+    pt.step(1)
+    return map_img, grid_rect, kept_layers
 
 def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     # Temp folder
@@ -723,90 +767,88 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     
     os.makedirs(os.path.dirname(output_file), exist_ok=True)
 
-    pt.msg('Pridobivanje podatkov')
-    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
-
-    if r.mag_north:
-        declination, grid_angle = mag_declination((r.map_w + r.map_e) / 2, (r.map_s + r.map_n) / 2, datetime.date.today())
-        draw_mag_north(grid_img, grid_angle)
-
-    pt.msg('Risanje mreže')
-    skip_grid_lines = r.raster_type == dto.RasterType.DTK25
-    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
-
-    if len(r.control_points.cps) > 0:
-        pt.msg('Risanje KT')
-        draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7))
-
-    # After the control points, the markings box covers the course under it
-    pt.msg('Risanje oznak')
-    info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
-    if r.mag_north:
-        degrees = f'{abs(declination):.1f}'.replace('.', ',')
-        info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
-    gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
-    grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
-    if r.layout == 'footer':
-        footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
-        draw_footer(map_img, footer_bbox, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, pt.sub(0.7, 0.8))
-    else:
-        draw_markings_box(map_img, grid_rect, r.box_corner, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale)
+    sheets = r.sheets()
+    n = len(sheets)
+    pages = []  # (png file, map size in px, grid rect, bounds) per sheet
+    kept_layers = []  # per sheet
+    for k, sheet in enumerate(sheets):
+        sheet_pt = pt.sub(0.85 * k / n, 0.85 * (k + 1) / n, f'List {k + 1}/{n}: ' if n > 1 else '')
+        map_img, grid_rect, layers = render_sheet(sheet, k, n, inputs_dir, sheet_pt.sub(0, 0.9))
+        kept_layers.append(layers)
+        if k == 0:
+            pt.msg('Izdelava predogleda karte')
+            thumbnail = map_img.copy()
+            thumbnail.thumbnail((1024, 1024))
+        sheet_pt.msg('Optimizacija karte')
+        tf = tempfile.TemporaryFile()
+        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI)) # optimize=True took 4x longer for 1-2 % smaller
+        tf.seek(0)
+        pages.append((tf, map_img.size, grid_rect, (sheet.map_w, sheet.map_s, sheet.map_e, sheet.map_n)))
+        del map_img
+        sheet_pt.step(1)
 
     logger.info(f'Saving map to: {output_file}')
-    pt.msg('Izdelava predogleda karte')
-    thumbnail = map_img.copy()
-    thumbnail.thumbnail((1024, 1024))
     write_atomic(output_thumbnail, lambda f: thumbnail.save(f, format='webp'))
 
     if len(r.control_points.cps) > 0 and r.control_points.cp_report:
         pt.msg('Izdelava poročila KT')
-        create_control_point_report(r, thumbnail, output_cp_report, pt.sub(0.8, 0.9)) # Overview matches the map page preview
-    
-    # Save the map using img2pdf (PIL uses JPEG compression for PDFs)
-    with tempfile.TemporaryFile() as tf:
-        pt.msg('Optimizacija karte')
-        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI)) # optimize=True took 4x longer for 1-2 % smaller
-        pt.step(0.95)
-        tf.seek(0)
-        pt.msg('Shranjevanje karte')
-        pdf_bytes = img2pdf.convert(
-            tf,
-            layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
-            title=r.naslov1,
-            subject=r.naslov2,
-            author=PDF_AUTHOR,
-            producer=f'Topograf {r.id}'
-        )
-        pdf_bytes = georeference_pdf(pdf_bytes, map_img.size, grid_rect, (r.map_w, r.map_s, r.map_e, r.map_n))
-        write_atomic(output_file, lambda f: f.write(pdf_bytes))
-    
+        create_control_point_report(r, thumbnail, output_cp_report, pt.sub(0.85, 0.95)) # Overview matches the map page preview
+
+    # Save the map using img2pdf (PIL uses JPEG compression for PDFs), one page per sheet
+    pt.msg('Shranjevanje karte')
+    pdf_bytes = img2pdf.convert(
+        [tf for tf, *_ in pages],
+        layout_fun=img2pdf.get_fixed_dpi_layout_fun((TARGET_DPI, TARGET_DPI)), # img2pdf rounds the image DPI to an integer
+        title=r.naslov1,
+        subject=r.naslov2,
+        author=PDF_AUTHOR,
+        producer=f'Topograf {r.id}'
+    )
+    for tf, *_ in pages:
+        tf.close()
+    pdf_bytes = georeference_pdf(pdf_bytes, [page[1:] for page in pages])
+    write_atomic(output_file, lambda f: f.write(pdf_bytes))
+    pt.step(0.99)
+
     # Keep the logos with the map, so it can be regenerated after it expires (the reambulation layers were kept
     # while drawing). The footer draws logos at most ~300 px, 512 px keeps regenerated maps the same. Lossless WebP.
-    for key in ('slikal', 'slikad'):
-        if not getattr(r, key):
-            continue
+    # A logo several sheets share has the same content hash, so it is stored once.
+    def keep_logo(path):
         os.makedirs(inputs_dir, exist_ok=True)
-        logo = Image.open(getattr(r, key), formats=UPLOAD_IMAGE_FORMATS)
+        name = os.path.splitext(os.path.basename(path))[0] + '.webp'
+        logo = Image.open(path, formats=UPLOAD_IMAGE_FORMATS)
         logo.thumbnail((512, 512), Image.Resampling.LANCZOS)
-        name = os.path.splitext(os.path.basename(getattr(r, key)))[0] + '.webp'
         logo.save(os.path.join(inputs_dir, name), lossless=True)
-        setattr(r, key, name)
+        return name
 
     # Save the configuration (remove full paths)
     r.output_folder = os.path.basename(r.output_folder)
     r.raster_source = os.path.basename(r.raster_source)
-    if not r.raster_source.startswith('https://'):
-        r.raster_source = os.path.basename(r.raster_source)
-    r.slikal = os.path.basename(r.slikal)
-    r.slikad = os.path.basename(r.slikad)
-    r.reambulation_layers = kept_layers # Names in inputs/, empty when there was no raster to draw them on
+    r.slikal = keep_logo(r.slikal) if r.slikal else ''
+    r.slikad = keep_logo(r.slikad) if r.slikad else ''
+    r.reambulation_layers = kept_layers[0] # Names in inputs/, empty when there was no raster to draw them on
+    for o, sheet, layers in zip(r.extra_sheets, sheets[1:], kept_layers[1:]):
+        for key in ('slikal', 'slikad'):
+            if key in o.model_fields_set:
+                setattr(o, key, keep_logo(getattr(o, key)) if getattr(o, key) else '')
+        if 'reambulation_layers' in o.model_fields_set:
+            o.reambulation_layers = layers
+        if o.raster_source is not None:
+            o.raster_source = os.path.basename(o.raster_source)
     # A regenerated map gets new names (content hashes), drop what this run did not keep
+    keep = {r.slikal, r.slikad, *kept_layers[0]}
+    for o, layers in zip(r.extra_sheets, kept_layers[1:]):
+        keep |= {o.slikal, o.slikad, *layers}
     if os.path.isdir(inputs_dir):
-        for f in set(os.listdir(inputs_dir)) - {r.slikal, r.slikad, *kept_layers}:
+        for f in set(os.listdir(inputs_dir)) - keep:
             os.remove(os.path.join(inputs_dir, f))
     r.dmv125_folder = ''
-    write_atomic(output_conf, lambda f: f.write(r.model_dump_json().encode()))
+    conf = json.loads(r.model_dump_json(exclude={'extra_sheets', 'cp_range'}))
+    if r.cp_range:
+        conf['cp_range'] = list(r.cp_range)
+    if r.extra_sheets:
+        conf['extra_sheets'] = [json.loads(o.model_dump_json(exclude_unset=True)) for o in r.extra_sheets]
+    write_atomic(output_conf, lambda f: f.write(json.dumps(conf).encode()))
     pt.step(1)
     pt.msg('Končano')
 

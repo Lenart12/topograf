@@ -24,10 +24,11 @@ const INITIAL = {
   edge_wgs84: true,
   layout: 'footer' as Layout,
   box_corner: 'se' as BoxCorner, // where the markings box goes in the full page layout
-  mag_north: false // magnetic north lines over the map
+  mag_north: false, // magnetic north lines over the map
+  sheet_label: true // "List k/n" above the scale bar of a map with several sheets, the same on every sheet
 };
 export type MapSettings = typeof INITIAL;
-export const map_settings = sheet_object('map_settings', INITIAL);
+export const map_settings = sheet_object('map_settings', INITIAL, ['sheet_label']);
 
 // Reambulation layers drawn over the raster. Files, so kept out of map_settings and the requests derived from it
 export const reambulation_layers = sheet_value<FileList | undefined>('reambulation_layers', undefined);

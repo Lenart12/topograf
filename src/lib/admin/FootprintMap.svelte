@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { BADGE_CLASS, sheets_label } from '$lib/SheetBadge.svelte';
 	import type { FeatureGroup, Map } from 'leaflet';
 	import proj4 from '$lib/proj';
 	import type { AdminMapEntry } from '$lib/types';
@@ -32,9 +33,16 @@
 		const el = document.createElement('div');
 		el.className = 'space-y-1';
 		if (e.status === 'ok' || e.status === 'expired') {
-			const img = el.appendChild(document.createElement('img'));
+			const box = el.appendChild(document.createElement('div'));
+			box.className = 'relative w-48';
+			const img = box.appendChild(document.createElement('img'));
 			img.src = `/maps/${e.id}/thumbnail.webp`;
 			img.className = 'w-48';
+			if (e.sheets > 1) {
+				const badge = box.appendChild(document.createElement('span'));
+				badge.className = BADGE_CLASS;
+				badge.textContent = sheets_label(e.sheets);
+			}
 		}
 		el.appendChild(document.createElement('b')).textContent = e.title || '(brez naslova)';
 		el.appendChild(document.createElement('div')).textContent = `${fmt_date(e.created)} · ${STATUS_LABELS[e.status]}`;

@@ -43,6 +43,7 @@ const created = (st: Stats) => st.birthtimeMs || st.mtimeMs; // sshfs has no bir
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function from_request(r: any) {
   const cp = typeof r.control_points === 'string' ? JSON.parse(r.control_points) : r.control_points;
+  const extra = typeof r.extra_sheets === 'string' ? JSON.parse(r.extra_sheets) : r.extra_sheets;
   return {
     kind: r.request_type ?? 'create_map',
     title: [r.naslov1, r.naslov2].filter(Boolean).join(' – '),
@@ -53,6 +54,7 @@ function from_request(r: any) {
     size_w_m: num(r.map_size_w_m),
     size_h_m: num(r.map_size_h_m),
     cps: cp?.cps?.length ?? 0,
+    sheets: 1 + (Array.isArray(extra) ? extra.length : 0),
     cp_report: !!cp?.cp_report,
     reambulation: (r.reambulation_layers ?? r.reamulation_layers ?? []).length, // typo in older maps
     pas_mix: num(r.pas_mix),

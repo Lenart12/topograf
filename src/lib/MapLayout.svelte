@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AccordionItem } from '@skeletonlabs/skeleton';
+	import { AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import { base_request, map_settings } from '$lib/map_settings';
 	import { active_sheet, add_sheet, MAX_SHEETS, remove_sheet, sheets } from '$lib/sheets';
 	import SheetField from '$lib/SheetField.svelte';
@@ -129,6 +129,24 @@
 						tega lista prenese na list 1 in liste, ki mu sledijo.
 					{/if}
 				</p>
+			</div>
+			<!-- The same on every sheet, so no link or revert -->
+			<div class="space-y-1 mb-4">
+				<h4 class="h4">Oštevilči liste</h4>
+				<label for="sheet_label">
+					<p>
+						{$map_settings.sheet_label ? 'Listi oštevilčeni' : 'Listi niso oštevilčeni'}
+					</p>
+					<div>
+						<SlideToggle
+							name="sheet_label"
+							bind:checked={$map_settings.sheet_label}
+							rounded="rounded-none"
+							size="sm"
+							active="bg-primary-500"
+						/>
+					</div>
+				</label>
 			</div>
 		{/if}
 		<div class="flex flex-wrap gap-x-8 gap-y-4">

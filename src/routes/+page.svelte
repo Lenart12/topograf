@@ -7,15 +7,15 @@
 	import { Accordion, AccordionItem } from '@skeletonlabs/skeleton';
 	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
-	import { control_points, import_cps } from '$lib/control_points';
+	import { get } from 'svelte/store';
+	import { control_points, cp_settings, cp_settings_from, import_cps } from '$lib/control_points';
 	import type { PageData } from './$types';
 	import {
 		map_settings,
 		inside_border,
 		sheet_inside,
 		sheet_requests,
-		PAPER,
-		reambulation_layers
+		PAPER
 	} from '$lib/map_settings';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
@@ -24,7 +24,7 @@
 	import FileInput from '$lib/FileInput.svelte';
 	import SheetField from '$lib/SheetField.svelte';
 	import { markings, request_key } from '$lib/markings';
-	import { active_sheet } from '$lib/sheets';
+	import { active_sheet, load_sheets } from '$lib/sheets';
 
 	export let data: PageData;
 
@@ -68,52 +68,89 @@
 	$: snapshot($request_key, prefill_loaded);
 	$: source_stale = source_key !== '' && $request_key !== source_key;
 
-	// Editing a map (?from=<id>) starts from all of its settings and uploads
-	onMount(async () => {
-		const p = data.prefill;
-		if (!p) return;
-		const [w, h] = [p.map_size_w_m, p.map_size_h_m];
+	// A stored sheet's values as map settings
+	type Conf = NonNullable<PageData['prefill']>;
+	function settings_of(c: Conf) {
+		const [w, h] = [c.map_size_w_m, c.map_size_h_m];
 		const paper = (Object.keys(PAPER) as (keyof typeof PAPER)[]).find(
 			(k) => PAPER[k][0] === Math.max(w, h) && PAPER[k][1] === Math.min(w, h)
 		);
 		const [lon, lat] = proj4('EPSG:3794', 'EPSG:4326', [
-			(p.map_w + p.map_e) / 2,
-			(p.map_s + p.map_n) / 2
+			(c.map_w + c.map_e) / 2,
+			(c.map_s + c.map_n) / 2
 		]);
-		$map_settings = {
-			...$map_settings,
-			velikost: paper ?? 'custom',
-			postavitev: w >= h ? 'l' : 'p',
+		return {
+			...get(map_settings.all)[0],
+			velikost: paper ?? ('custom' as const),
+			postavitev: w >= h ? ('l' as const) : ('p' as const),
 			custom_w_cm: Math.round(w * 1000) / 10,
 			custom_h_cm: Math.round(h * 1000) / 10,
-			target_scale: p.target_scale,
+			target_scale: c.target_scale,
 			map_center_n: lat,
 			map_center_e: lon,
-			raster_type: p.raster_type,
-			zoom_adjust: p.zoom_adjust,
-			pas_mix_on: p.pas_mix > 0,
-			pas_mix: p.pas_mix || 100,
-			epsg: p.epsg,
-			edge_wgs84: p.edge_wgs84,
-			layout: p.layout,
-			box_corner: p.box_corner,
-			mag_north: p.mag_north
+			raster_type: c.raster_type,
+			zoom_adjust: c.zoom_adjust,
+			pas_mix_on: c.pas_mix > 0,
+			pas_mix: c.pas_mix || 100,
+			epsg: c.epsg,
+			edge_wgs84: c.edge_wgs84,
+			layout: c.layout,
+			box_corner: c.box_corner,
+			mag_north: c.mag_north,
+			sheet_label: c.sheet_label
 		};
-		title_edited = true; // Moving the centre must not replace the titles with a suggestion
-		$markings = { ...$markings, naslov1: p.naslov1, naslov2: p.naslov2, dodatno: p.dodatno };
-		import_cps(p.control_points);
+	}
 
-		const files: Record<string, DataTransfer> = {};
+	// Editing a map (?from=<id>) starts from all of its settings, sheets and uploads
+	onMount(async () => {
+		const p = data.prefill;
+		if (!p) return;
+		const extra = p.extra_sheets ?? [];
+		// Each sheet over sheet 1; the course is shared, a sheet restyles points by index
+		const confs: Conf[] = [
+			p,
+			...extra.map((o) => ({
+				...p,
+				...o,
+				control_points: {
+					...p.control_points,
+					...o.control_points,
+					cps: p.control_points.cps.map((cp, i) => ({ ...cp, ...o.control_points?.cps?.[i] }))
+				},
+				cp_range: o.cp_range
+			}))
+		];
+		title_edited = true; // Moving the centre must not replace the titles with a suggestion
+		import_cps(p.control_points); // Gives the points their ids
+		const ids = get(control_points).map((cp) => cp.id);
+
+		const transfers: Record<string, DataTransfer> = {};
 		for (const { key, url, name } of p.inputs) {
 			const blob = await (await fetch(url)).blob();
-			(files[key] ??= new DataTransfer()).items.add(new File([blob], name));
+			(transfers[key] ??= new DataTransfer()).items.add(new File([blob], name));
 		}
-		$markings = {
-			...$markings,
-			slikal: files.slikal?.files,
-			slikad: files.slikad?.files
-		};
-		$reambulation_layers = files.reambulation_layers?.files;
+		const files = Object.fromEntries(Object.entries(transfers).map(([k, dt]) => [k, dt.files]));
+		// A sheet's own files when it has them, else the same list as sheet 1, so they are not its own
+		const file = (i: number, key: string) =>
+			i > 0 && key in extra[i - 1] ? files[`extra_sheets.${i - 1}.${key}`] : files[key];
+		load_sheets(
+			{
+				map_settings: confs.map(settings_of),
+				markings: confs.map((c, i) => ({
+					naslov1: c.naslov1,
+					naslov2: c.naslov2,
+					dodatno: c.dodatno,
+					slikal: file(i, 'slikal'),
+					slikad: file(i, 'slikad')
+				})),
+				reambulation_layers: confs.map((_, i) => file(i, 'reambulation_layers')),
+				cp_settings: confs.map((c) => cp_settings_from(c.control_points, get(cp_settings.all)[0])),
+				control_points: confs.map((c) =>
+					c.control_points.cps.map((options, j) => ({ id: ids[j], options }))
+				)
+			},
+			confs.map((c) => c.cp_range)
+		);
 		await tick();
 		prefill_loaded = true;
 	});
