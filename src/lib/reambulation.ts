@@ -11,6 +11,7 @@ export type ReambulationLayer = {
 	height: number;
 	t: number[];
 	bounds: number[]; // [w, s, e, n] around the corners
+	pgw?: File; // the world file that placed it
 };
 
 export const to_d96 = (t: number[], x: number, y: number) => [
@@ -34,16 +35,18 @@ async function load_layer(img: File, files: File[]): Promise<ReambulationLayer |
 	}
 	const [width, height] = [el.naturalWidth, el.naturalHeight];
 	let t: number[] | undefined;
+	let pgw: File | undefined;
 	const name_bounds = stem(img).split('-').pop()!.split('_').map(Number);
 	if (name_bounds.length === 4 && name_bounds.every(Number.isFinite)) {
 		const [w, s, e, n] = name_bounds;
 		t = [(e - w) / width, 0, w, 0, -(n - s) / height, n];
 	} else {
-		const pgw = files.find((f) => f.name.endsWith('.pgw') && stem(f) === stem(img));
-		const p = (await pgw?.text())?.trim().split(/\s+/).map(Number);
+		const world = files.find((f) => f.name.endsWith('.pgw') && stem(f) === stem(img));
+		const p = (await world?.text())?.trim().split(/\s+/).map(Number);
 		if (p && p.length >= 6 && p.every(Number.isFinite)) {
 			const [a, d, b, e, c, f] = p;
 			t = [a, b, c - (a + b) / 2, d, e, f - (d + e) / 2]; // C, F is the top-left pixel centre
+			pgw = world;
 		}
 	}
 	if (!t) {
@@ -54,7 +57,7 @@ async function load_layer(img: File, files: File[]): Promise<ReambulationLayer |
 	const xs = corners.map((p) => p[0]);
 	const ys = corners.map((p) => p[1]);
 	const bounds = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
-	return { file: img, url, width, height, t, bounds };
+	return { file: img, url, width, height, t, bounds, pgw };
 }
 
 // Placed layers per sheet in drawing order: by file name, the last on top, as the generator draws them.

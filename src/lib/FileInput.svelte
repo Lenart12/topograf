@@ -3,14 +3,18 @@
 	export let id: string;
 	export let accept: string;
 	export let multiple = false;
+	// A file shown in its main file's chip (a png's world file), removed with it
+	export let sidecars = new Map<File, File>();
 
 	let input: HTMLInputElement;
 	// bind:files only reads the input, this also shows files set from code (restored from an existing map or removed)
 	$: if (input) input.files = files ?? new DataTransfer().files;
 
-	function remove(i: number) {
+	$: shown = [...(files ?? [])].filter((f) => ![...sidecars.values()].includes(f));
+
+	function remove(...gone: (File | undefined)[]) {
 		const dt = new DataTransfer();
-		[...files!].forEach((f, j) => j !== i && dt.items.add(f));
+		[...files!].forEach((f) => !gone.includes(f) && dt.items.add(f));
 		files = dt.files.length ? dt.files : undefined;
 	}
 
@@ -50,19 +54,24 @@
 </div>
 {#if multiple && files?.length}
 	<div class="flex flex-wrap gap-1 mt-1">
-		{#each files as f, i}
+		{#each shown as f}
+			{@const side = sidecars.get(f)}
 			<span class="chip variant-soft gap-1">
-				<span>{f.name}</span>
+				<span
+					>{f.name}
+					{#if side}<span class="opacity-60" title={side.name}>.{side.name.split('.').pop()}</span
+						>{/if}</span
+				>
 				<slot name="action" file={f} />
 				<button
 					type="button"
 					class="flex hover:text-error-500"
 					title="Odstrani"
-					on:click={() => remove(i)}><iconify-icon icon="mdi:close"></iconify-icon></button
+					on:click={() => remove(f, side)}><iconify-icon icon="mdi:close"></iconify-icon></button
 				>
 			</span>
 		{/each}
-		{#if files.length > 1}
+		{#if shown.length > 1}
 			<button
 				type="button"
 				class="btn btn-sm variant-filled-error"

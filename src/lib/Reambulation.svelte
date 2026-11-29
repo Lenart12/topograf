@@ -30,6 +30,7 @@
 
 	const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
 	$: areas = new Map($reambulation_placed.map((l) => [l.file, l.bounds]));
+	$: pgws = new Map($reambulation_placed.flatMap((l) => (l.pgw ? [[l.file, l.pgw]] : [])));
 	$: area = [$base_request.map_w, $base_request.map_s, $base_request.map_e, $base_request.map_n];
 
 	// Where the last move put the map, warned about while the map stays there but the area differs
@@ -175,6 +176,7 @@
 					id="reambulation_layer"
 					accept="image/png,.pgw"
 					multiple
+					sidecars={pgws}
 					bind:files={$reambulation_layers}
 				>
 					<svelte:fragment slot="action" let:file>

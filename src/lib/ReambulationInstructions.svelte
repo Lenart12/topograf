@@ -65,7 +65,9 @@
 								></b
 							>
 							z enakim imenom, npr. <code>Popravki.png</code> + <code>Popravki.pgw</code>. To je
-							primerno za sloje, izvožene iz GIS programov.
+							primerno za sloje, izvožene iz GIS programov. Ko se .pgw ujema s sliko in je pravilna,
+							sta obe datoteki prikazani kot en sloj z oznako <code>.pgw</code> ob imenu in se odstranita
+							skupaj.
 						</li>
 					</ul>
 					<p class="mt-2">
