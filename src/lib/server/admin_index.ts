@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import type { Stats } from 'node:fs';
 import pLimit from 'p-limit';
 import { TEMP_FOLDER } from '$env/static/private';
-import type { AdminMapEntry } from '$lib/types';
+import type { AdminMapEntry, AdminSheet } from '$lib/types';
 
 // Each job updates its own entry (update_index); a full rebuild every night, after the cache pruning
 // (hooks.server.ts), catches what jobs don't report, like pruned PDFs and the cache folder sizes. A cold full scan of ~5000 map folders
@@ -10,6 +10,7 @@ import type { AdminMapEntry } from '$lib/types';
 const MAPS_DIR = `${TEMP_FOLDER}/maps`;
 const ERRORS_DIR = `${TEMP_FOLDER}/errors`;
 const INDEX_FILE = `${TEMP_FOLDER}/admin_index.json`;
+const INDEX_VERSION = 2; // Raised when the entry fields change, a saved index of another version is rebuilt
 const CACHE_DIRS = ['raster', 'tiles', 'map_previews', 'reambulations', 'uploads', 'errors'];
 const DAY_MS = 86_400_000;
 
@@ -29,6 +30,7 @@ const restored = fs
   .readFile(INDEX_FILE, 'utf8')
   .then((text) => {
     const saved = JSON.parse(text);
+    if (saved.version !== INDEX_VERSION) return;
     maps = new Map(saved.maps);
     errors = new Map(saved.errors);
     cache_bytes = saved.cache_bytes;
@@ -44,23 +46,34 @@ const created = (st: Stats) => st.birthtimeMs || st.mtimeMs; // sshfs has no bir
 function from_request(r: any) {
   const cp = typeof r.control_points === 'string' ? JSON.parse(r.control_points) : r.control_points;
   const extra = typeof r.extra_sheets === 'string' ? JSON.parse(r.extra_sheets) : r.extra_sheets;
+  // A later sheet keeps only what it changes, every sheet draws all points unless it has its own cp_range
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const all = [r, ...(Array.isArray(extra) ? extra : []).map((o: any) => ({ ...r, cp_range: undefined, ...o }))];
+  const sheets: AdminSheet[] = all.map((s) => ({
+    bbox: s.map_w === undefined ? undefined : [num(s.map_w), num(s.map_s), num(s.map_e), num(s.map_n)],
+    raster: s.raster_type ?? '',
+    scale: num(s.target_scale),
+    size_w_m: num(s.map_size_w_m),
+    size_h_m: num(s.map_size_h_m),
+    pas_mix: num(s.pas_mix),
+    cp_range: s.cp_range
+  }));
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { cp_range, ...first } = sheets[0];
   return {
     kind: r.request_type ?? 'create_map',
     title: [r.naslov1, r.naslov2].filter(Boolean).join(' – '),
     note: r.dodatno ?? '',
-    bbox: r.map_w === undefined ? undefined : ([num(r.map_w), num(r.map_s), num(r.map_e), num(r.map_n)] as AdminMapEntry['bbox']),
-    raster: r.raster_type ?? '',
-    scale: num(r.target_scale),
-    size_w_m: num(r.map_size_w_m),
-    size_h_m: num(r.map_size_h_m),
+    ...first,
+    sheets,
     cps: cp?.cps?.length ?? 0,
-    sheets: 1 + (Array.isArray(extra) ? extra.length : 0),
     cp_report: !!cp?.cp_report,
-    reambulation: (r.reambulation_layers ?? r.reamulation_layers ?? []).length, // typo in older maps
-    pas_mix: num(r.pas_mix),
-    mag_north: !!r.mag_north,
-    images: !!(r.slikal || r.slikad),
-    full_page: r.layout === 'full_page'
+    // An option counts when any sheet uses it
+    reambulation: Math.max(...all.map((s) => (s.reambulation_layers ?? s.reamulation_layers ?? []).length)), // typo in older maps
+    pas_mix: Math.max(...sheets.map((s) => s.pas_mix)),
+    mag_north: all.some((s) => !!s.mag_north),
+    images: all.some((s) => !!(s.slikal || s.slikad)),
+    full_page: all.some((s) => s.layout === 'full_page')
   };
 }
 
@@ -118,7 +131,7 @@ function put(id: string, { map, error }: Awaited<ReturnType<typeof scan_id>>) {
 function save() {
   save_timer ??= setTimeout(() => {
     save_timer = undefined;
-    const data = JSON.stringify({ maps: [...maps], errors: [...errors], cache_bytes, rebuilt_at });
+    const data = JSON.stringify({ version: INDEX_VERSION, maps: [...maps], errors: [...errors], cache_bytes, rebuilt_at });
     // A failed write (disk full) must not reject unhandled, that exits the server
     fs.writeFile(`${INDEX_FILE}.part`, data)
       .then(() => fs.rename(`${INDEX_FILE}.part`, INDEX_FILE))

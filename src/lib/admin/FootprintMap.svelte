@@ -38,10 +38,10 @@
 			const img = box.appendChild(document.createElement('img'));
 			img.src = `/maps/${e.id}/thumbnail.webp`;
 			img.className = 'w-48';
-			if (e.sheets > 1) {
+			if (e.sheets.length > 1) {
 				const badge = box.appendChild(document.createElement('span'));
 				badge.className = BADGE_CLASS;
-				badge.textContent = sheets_label(e.sheets);
+				badge.textContent = sheets_label(e.sheets.length);
 			}
 		}
 		el.appendChild(document.createElement('b')).textContent = e.title || '(brez naslova)';
@@ -59,14 +59,16 @@
 		const color = (status: AdminMapEntry['status']) => `rgb(${root.getPropertyValue(TOKENS[status]).trim().split(' ').join(', ')})`;
 		// Oldest first, so the newest footprints are drawn on top
 		for (const e of [...entries].reverse()) {
-			if (!e.bbox) continue;
-			const [w, s, east, n] = e.bbox;
-			const polygon = L.polygon([to_latlng(w, s), to_latlng(east, s), to_latlng(east, n), to_latlng(w, n)], {
-				color: color(e.status),
-				weight: 2,
-				fillOpacity: 0.25
-			});
-			layer.addLayer(polygon);
+			for (const { bbox } of e.sheets) {
+				if (!bbox) continue;
+				const [w, s, east, n] = bbox;
+				const polygon = L.polygon([to_latlng(w, s), to_latlng(east, s), to_latlng(east, n), to_latlng(w, n)], {
+					color: color(e.status),
+					weight: 2,
+					fillOpacity: 0.25
+				});
+				layer.addLayer(polygon);
+			}
 		}
 		// Follows the filters; with nothing to show the view stays where it was
 		const bounds = layer.getBounds();
@@ -87,7 +89,7 @@
 		layer.on('click', (ev) => {
 			if (!popups) return;
 			const [x, y] = proj4('EPSG:4326', 'EPSG:3794', [ev.latlng.lng, ev.latlng.lat]);
-			const hits = entries.filter((e) => e.bbox && e.bbox[0] <= x && x <= e.bbox[2] && e.bbox[1] <= y && y <= e.bbox[3]);
+			const hits = entries.filter((e) => e.sheets.some(({ bbox: b }) => b && b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3]));
 			if (!hits.length) return; // Footprint edges are straight in lat/lon, so a click right on one can miss its bbox
 			const el = document.createElement('div');
 			el.className = 'space-y-2';

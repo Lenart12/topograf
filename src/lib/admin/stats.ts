@@ -38,7 +38,7 @@ export function fmt_bytes(b: number) {
 }
 
 const PAPERS: Record<string, string> = { '14.8×21': 'A5', '21×29.7': 'A4', '29.7×42': 'A3', '42×59.4': 'A2', '59.4×84.1': 'A1' };
-export function paper(e: AdminMapEntry) {
+export function paper(e: { size_w_m: number; size_h_m: number }) {
   const [a, b] = [e.size_w_m, e.size_h_m].map((m) => Math.round(m * 1000) / 10).sort((x, y) => x - y);
   return PAPERS[`${a}×${b}`] ?? `${a.toLocaleString('sl-SI')} × ${b.toLocaleString('sl-SI')} cm`;
 }
@@ -65,7 +65,8 @@ export const FEATURES: [string, (e: AdminMapEntry) => boolean][] = [
   ['Lidar senčenje', (e) => e.pas_mix > 0],
   ['Magnetni sever', (e) => e.mag_north],
   ['Lastne slike', (e) => e.images],
-  ['Označbe na karti', (e) => e.full_page]
+  ['Označbe na karti', (e) => e.full_page],
+  ['Večlistna karta', (e) => e.sheets.length > 1]
 ];
 
 // Time axis buckets: days for up to two months, weeks for up to two years, months beyond

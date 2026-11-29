@@ -13,6 +13,8 @@
 		STATUS_LABELS
 	} from '$lib/admin/stats';
 
+	import type { AdminSheet } from '$lib/types';
+
 	export let data: PageData;
 
 	const e = data.entry;
@@ -22,15 +24,22 @@
 	// Older error files hold the traceback themselves, newer ones keep it in the .log next to the request
 	const traceback = error_json?.traceback ? error_json.traceback.join('\n') : data.error_log;
 
+	const sheet_properties = (s: AdminSheet) =>
+		[
+			['Rasterski sloj', (RASTER_LABELS[s.raster] ?? s.raster) + (s.pas_mix && s.raster !== 'pas' ? ` + lidar senčenje ${s.pas_mix} %` : '')],
+			['Merilo', s.scale ? `1 : ${fmt_int(s.scale)}` : ''],
+			['Format', s.size_w_m ? `${paper(s)} (${cm(s.size_w_m)} × ${cm(s.size_h_m)} cm)` : ''],
+			['Območje (D96/TM)', s.bbox ? `e ${fmt_int(s.bbox[0])} – ${fmt_int(s.bbox[2])} m, n ${fmt_int(s.bbox[1])} – ${fmt_int(s.bbox[3])} m` : ''],
+			['Narisane KT', s.cp_range ? `${s.cp_range[0] + 1}. – ${s.cp_range[1] + 1}. od ${e.cps}` : '']
+		].filter(([, v]) => v);
+	const multi = e.sheets.length > 1;
+
 	const properties = [
 		['ID', e.id],
 		['Stanje', STATUS_LABELS[e.status]],
 		['Vrsta', KIND_LABELS[e.kind] ?? e.kind],
 		['Ustvarjena', fmt_date(e.created)],
-		['Rasterski sloj', (RASTER_LABELS[e.raster] ?? e.raster) + (e.pas_mix && e.raster !== 'pas' ? ` + lidar senčenje ${e.pas_mix} %` : '')],
-		['Merilo', e.scale ? `1 : ${fmt_int(e.scale)}` : ''],
-		['Format', e.size_w_m ? `${paper(e)} (${cm(e.size_w_m)} × ${cm(e.size_h_m)} cm)` : ''],
-		['Območje (D96/TM)', e.bbox ? `e ${fmt_int(e.bbox[0])} – ${fmt_int(e.bbox[2])} m, n ${fmt_int(e.bbox[1])} – ${fmt_int(e.bbox[3])} m` : ''],
+		...(multi ? [['Listi', `${e.sheets.length}`]] : sheet_properties(e.sheets[0])),
 		['Kontrolne točke', e.cps ? `${e.cps}${e.cp_report ? ', s poročilom' : ''}` : ''],
 		['Reambulacija', e.reambulation ? `${e.reambulation} slojev` : ''],
 		['Magnetni sever', e.mag_north ? 'Da' : ''],
@@ -96,12 +105,28 @@
 	{/if}
 </div>
 
+{#if multi}
+	<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+		{#each e.sheets as s, i}
+			<section class="card variant-soft p-4 space-y-2">
+				<h3 class="h3">List {i + 1} <iconify-icon icon="mdi:file-outline"></iconify-icon></h3>
+				<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 sm:gap-y-1">
+					{#each sheet_properties(s) as [label, value]}
+						<dt class="font-bold">{label}</dt>
+						<dd class="mb-2 sm:mb-0 break-words">{value}</dd>
+					{/each}
+				</dl>
+			</section>
+		{/each}
+	</div>
+{/if}
+
 {#if data.files.some((f) => f.name === 'thumbnail.webp')}
 	<section class="card variant-soft p-4 space-y-2">
 		<h3 class="h3">Predogled <iconify-icon icon="mdi:image-outline"></iconify-icon></h3>
 		<div class="relative">
 			<img class="w-full" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" />
-			<SheetBadge count={e.sheets} />
+			<SheetBadge count={e.sheets.length} />
 		</div>
 	</section>
 {/if}

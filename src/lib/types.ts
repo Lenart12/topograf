@@ -36,6 +36,16 @@ export type GetMapOptions = (L: typeof import('leaflet')) => MapOptions;
 export type { ControlPoint } from './control_points';
 
 // One map or failed request in the admin index
+export type AdminSheet = {
+  bbox?: [number, number, number, number]; // D96/TM w, s, e, n
+  raster: string;
+  scale: number;
+  size_w_m: number;
+  size_h_m: number;
+  pas_mix: number;
+  cp_range?: [number, number]; // the points it draws, all when unset
+};
+
 export type AdminMapEntry = {
   id: string;
   created: number; // ms since epoch
@@ -49,7 +59,7 @@ export type AdminMapEntry = {
   size_w_m: number;
   size_h_m: number;
   cps: number;
-  sheets: number;
+  sheets: AdminSheet[]; // Sheet 1 first; bbox, raster, scale and size above are sheet 1's
   cp_report: boolean;
   reambulation: number;
   pas_mix: number;

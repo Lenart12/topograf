@@ -58,7 +58,7 @@
 	const raster_key = (r: string) => r || 'none'; // Maps without a raster layer, '' is "all" in the filter
 	const rasters: [string, string][] = [
 		['', 'Vsi'],
-		...[...new Set(data.entries.map((e) => e.raster))].sort().map((r) => [raster_key(r), RASTER_LABELS[r] ?? r] as [string, string])
+		...[...new Set(data.entries.flatMap((e) => e.sheets.map((s) => s.raster)))].sort().map((r) => [raster_key(r), RASTER_LABELS[r] ?? r] as [string, string])
 	];
 
 	$: from_ms = from ? new Date(`${from}T00:00`).getTime() : -Infinity;
@@ -69,7 +69,7 @@
 			e.created >= from_ms &&
 			e.created <= to_ms &&
 			(!status || e.status === status || (status === 'error' && e.error)) &&
-			(!raster || raster_key(e.raster) === raster) &&
+			(!raster || e.sheets.some((s) => raster_key(s.raster) === raster)) &&
 			(!needle || `${e.title} ${e.note} ${e.id}`.toLowerCase().includes(needle))
 	);
 	$: {
@@ -164,7 +164,7 @@
 				<a href="/admin/maps/{e.id}" class="aspect-[4/3] flex items-center justify-center relative">
 					{#if is_map(e)}
 						<img loading="lazy" src="/maps/{e.id}/thumbnail.webp" alt="Predogled karte {e.title}" class="w-full h-full object-contain" />
-						<SheetBadge count={e.sheets} />
+						<SheetBadge count={e.sheets.length} />
 					{:else}
 						<iconify-icon icon="mdi:alert-circle-outline" class="text-4xl text-error-500"></iconify-icon>
 					{/if}
@@ -176,7 +176,7 @@
 						{[
 							e.status === 'ok' ? '' : STATUS_LABELS[e.status],
 							e.kind === 'create_map' ? '' : (KIND_LABELS[e.kind] ?? e.kind),
-							RASTER_LABELS[e.raster] ?? e.raster,
+							[...new Set(e.sheets.map((s) => RASTER_LABELS[s.raster] ?? s.raster))].join(' + '),
 							e.scale ? `1 : ${fmt_int(e.scale)}` : '',
 							e.size_w_m ? paper(e) : '',
 							e.cps ? `${e.cps} KT` : ''
