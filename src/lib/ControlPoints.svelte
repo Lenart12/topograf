@@ -82,10 +82,10 @@
 					</svelte:fragment>
 					<svelte:fragment slot="content">
 						<div class="flex flex-col gap-2">
-							<div class="flex flex-row gap-2">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="control_points_size">Polmer kontrolnih točk (mm)</label>
 								<input
-									class="w-auto input variant-soft"
+									class="w-24 input variant-soft"
 									id="control_points_size"
 									type="number"
 									step="0.5"
@@ -93,7 +93,7 @@
 								/>
 							</div>
 
-							<div class="flex flex-row gap-2">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_font">Pisava imen KT</label>
 								<select
 									class="select variant-soft p-1 w-auto input"
@@ -105,8 +105,8 @@
 								</select>
 							</div>
 
-							<div class="flex flex-row gap-2">
-								<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
+								<div class="flex flex-row flex-wrap gap-2 items-center">
 									<label for="cp_name_shadow">Bela obroba imena KT</label>
 									<SlideToggle
 										name="cp_name_shadow"
@@ -119,8 +119,8 @@
 								</div>
 							</div>
 
-							<div class="flex flex-row gap-2">
-								<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
+								<div class="flex flex-row flex-wrap gap-2 items-center">
 									<label for="cp_center_dot">Pika v središču KT</label>
 									<SlideToggle
 										name="cp_center_dot"
@@ -133,10 +133,10 @@
 								</div>
 							</div>
 
-							<div class="flex flex-row gap-2">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_line_start_offset">Razmik med povezavo in KT (mm)</label>
 								<input
-									class="w-auto input variant-soft"
+									class="w-24 input variant-soft"
 									id="cp_line_start_offset"
 									type="number"
 									step="0.5"
@@ -144,8 +144,8 @@
 								/>
 							</div>
 
-							<div class="flex flex-row gap-2">
-								<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
+								<div class="flex flex-row flex-wrap gap-2 items-center">
 									<label for="cp_report">Ustvari poročilo KT</label>
 									<SlideToggle
 										name="cp_report"
@@ -164,7 +164,7 @@
 								Nastavitve novih KT <iconify-icon icon="mdi:map-marker"></iconify-icon>
 							</h5>
 
-							<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_default_kind">Vrsta:</label>
 								<select
 									class="select variant-soft p-1 w-auto input"
@@ -200,7 +200,7 @@
 								</button>
 							</div>
 
-							<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_default_color">Barva:</label>
 								<input
 									class="input !rounded-full !h-6 !w-6"
@@ -220,7 +220,7 @@
 								</button>
 							</div>
 
-							<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_default_connect">Povezava z naslednjim:</label>
 								<SlideToggle
 									name="cp_default_connect"
@@ -242,7 +242,7 @@
 								</button>
 							</div>
 
-							<div class="flex flex-row gap-2 items-center">
+							<div class="flex flex-row flex-wrap gap-2 items-center">
 								<label for="cp_default_line_color">Barva povezave:</label>
 								<input
 									class="input !rounded-full !h-6 !w-6"
@@ -325,7 +325,7 @@
 							</svelte:fragment>
 							<svelte:fragment slot="content">
 								<div class="flex flex-col gap-2">
-									<div class="flex flex-row gap-2">
+									<div class="flex flex-row flex-wrap gap-2 items-center">
 										<label for="cp_n_{cp.id}">N:</label>
 										<input
 											class="w-auto input variant-soft"
@@ -335,7 +335,7 @@
 											bind:value={cp.options.n}
 										/>
 									</div>
-									<div class="flex flex-row gap-2">
+									<div class="flex flex-row flex-wrap gap-2 items-center">
 										<label for="cp_e_{cp.id}">E:</label>
 										<input
 											class="w-auto input variant-soft"
@@ -346,7 +346,7 @@
 										/>
 									</div>
 
-									<div class="flex flex-row gap-2">
+									<div class="flex flex-row flex-wrap gap-2 items-center">
 										<label for="cp_name_{cp.id}">Ime:</label>
 										<input
 											class="flex-1 variant-soft p-1 w-auto input"
@@ -357,7 +357,7 @@
 										/>
 									</div>
 
-									<div class="flex flex-row gap-2 items-center">
+									<div class="flex flex-row flex-wrap gap-2 items-center">
 										<label for="cp_kind_{cp.id}">Vrsta:</label>
 										<select
 											class="select variant-soft p-1 w-auto input"
@@ -375,7 +375,7 @@
 									</div>
 
 									{#if !['skip', 'point'].includes(cp.options.kind)}
-										<div class="flex flex-row gap-2 items-center">
+										<div class="flex flex-row flex-wrap gap-2 items-center">
 											<label for="cp_color_{cp.id}">Barva:</label>
 											<input
 												class="input !rounded-full !h-6 !w-6"
@@ -387,7 +387,7 @@
 									{/if}
 
 									{#if cp.options.kind !== 'skip'}
-										<div class="flex flex-row gap-2 items-center">
+										<div class="flex flex-row flex-wrap gap-2 items-center">
 											<label for="cp_connect_next_{cp.id}">Povezava z naslednjim:</label>
 											<SlideToggle
 												name="cp_connect_next_{cp.id}"
@@ -400,7 +400,7 @@
 										</div>
 
 										{#if cp.options.connect_next}
-											<div class="flex flex-row gap-2 items-center">
+											<div class="flex flex-row flex-wrap gap-2 items-center">
 												<label for="cp_color_line_{cp.id}">Barva povezave:</label>
 												<input
 													class="input !rounded-full !h-6 !w-6"
@@ -417,7 +417,7 @@
 					</div>
 				{/each}
 			</Accordion>
-			<div class="flex flex-row gap-2">
+			<div class="flex flex-row flex-wrap gap-2 items-center">
 				{#if $control_points.length > 0}
 					<button class="btn variant-filled-error" on:click={clear_cps}>
 						<iconify-icon icon="mdi:map-marker-remove-variant"></iconify-icon> Odstrani vse kontrolne
