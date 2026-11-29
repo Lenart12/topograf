@@ -45,6 +45,24 @@
 		$sheets[$active_sheet].cp_range = sheet_range(r, $control_points.length);
 	}
 
+	// An unconnected last point is the finish, its symbol follows its name
+	function set_connect_next(i: number, connect_next: boolean) {
+		$control_points = $control_points.map((cp, j) => {
+			if (j !== i) return cp;
+			const { kind } = cp.options;
+			const last = i === $control_points.length - 1;
+			const finish = last && (kind === 'circle' || kind === 'finish');
+			return {
+				...cp,
+				options: {
+					...cp.options,
+					connect_next,
+					kind: finish ? (connect_next ? 'circle' : 'finish') : kind
+				}
+			};
+		});
+	}
+
 	let import_error = '';
 	async function load_cps_json(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -497,7 +515,8 @@
 											>
 											<SlideToggle
 												name="cp_connect_next_{cp.id}"
-												bind:checked={cp.options.connect_next}
+												checked={cp.options.connect_next}
+												on:change={() => set_connect_next(i, !cp.options.connect_next)}
 												rounded="rounded-none"
 												size="sm"
 												background="variant-soft"
