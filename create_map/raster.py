@@ -178,6 +178,8 @@ CACHE_MAX_AGE_S = {
     'raster': 90 * 24 * 3600, # Mosaics, local ones are touched on every use
     'map_previews': 30 * 24 * 3600,
     'uploads': 24 * 3600, # Per-request folders the server failed to remove
+    'reambulations': TILE_CACHE_MAX_AGE_S, # Zips hold web layers (PAS, POF)
+    'create_reambulation': 24 * 3600, # Work folders of failed runs
 }
 
 def prune_caches():
