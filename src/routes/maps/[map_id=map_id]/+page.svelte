@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { expand_sheets } from '$lib/api/dto';
+	import { get_cp_name } from '$lib';
 	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { onMount } from 'svelte';
 	import proj4 from '$lib/proj';
@@ -38,6 +39,8 @@
 		Brez: 'Brez'
 	};
 	const cps = c.control_points?.cps ?? [];
+	// Points without their own name are named like in the editor and on the map (START, KT1 … FINISH)
+	const points = cps.map((options, id) => ({ id, options }));
 	const cp_count = cps.length;
 	const kind_names: Record<string, string> = {
 		circle: 'Krog',
@@ -294,7 +297,7 @@
 								<tbody>
 									{#each cps as cp, i}
 										<tr>
-											<td>{cp.name}</td>
+											<td>{get_cp_name(points[i], points)}</td>
 											<td>{kind_names[cp.kind] ?? cp.kind}</td>
 											<td class="text-right">{fmt_int(cp.e)}</td>
 											<td class="text-right">{fmt_int(cp.n)}</td>
