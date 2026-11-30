@@ -1,9 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { TEMP_FOLDER } from '$env/static/private';
 import { CP_STYLE_KEYS, POINT_STYLE_KEYS, SHEET_FILE_KEYS, SHEET_KEYS, type ControlPointOptions } from './dto';
 
+// A map's folder, and its settings (conf.json is written last, a failed run has none)
+export const map_dir = (id: string) => `${TEMP_FOLDER}/maps/${id}`;
+export const has_conf = (id: string) => fs.existsSync(`${map_dir(id)}/conf.json`);
+export const read_conf = async (id: string) =>
+  JSON.parse(await fs.promises.readFile(`${map_dir(id)}/conf.json`, 'utf8'));
+
 const input_path = (map_dir: string, name: string) => `${map_dir}/inputs/${path.basename(name)}`;
-const layer_names = (conf: Record<string, any>): string[] =>
+export const layer_names = (conf: Record<string, any>): string[] =>
   conf.reambulation_layers ?? conf.reamulation_layers ?? []; // Misspelled in older maps
 // Layers are stored as "<md5>-<original name>", older maps kept only the original name
 const original_name = (layer: string) => {

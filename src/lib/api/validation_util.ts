@@ -1,6 +1,4 @@
-import crypto_js from 'crypto-js';
 import { TEMP_FOLDER } from '$env/static/private';
-const { MD5 } = crypto_js;
 import { createHash } from "node:crypto";
 
 export class TopoFormData {
@@ -36,7 +34,6 @@ export class TopoFormData {
   async add_upload(file: File, name: (hash: string) => string): Promise<string> {
     if (file.size > 20 * 1024 * 1024) throw new Error(`Datoteka ${file.name} je prevelika (max 20MiB)`);
     const data = new Uint8Array(await file.arrayBuffer());
-    // Node's md5, crypto-js blocked the server for ~0.7 s per 20 MB
     const hash = createHash('md5').update(data).digest('hex');
     const dest = `${TEMP_FOLDER}/uploads/${name(hash)}`;
     this.uploads.set(dest, data);
@@ -44,6 +41,7 @@ export class TopoFormData {
   }
 }
 
-export function get_request_id(validated: Object) {
-  return MD5(JSON.stringify(validated), Object.keys(validated).sort()).toString();
+// The same request always gets the same id, so a map made before is found again
+export function get_request_id(validated: object) {
+  return createHash('md5').update(JSON.stringify(validated)).digest('hex');
 }

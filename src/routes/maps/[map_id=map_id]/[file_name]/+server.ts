@@ -1,38 +1,34 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
-import { TEMP_FOLDER } from '$env/static/private';
-import { error } from '@sveltejs/kit';
-import notFoundLimiter from '$lib/scan_protection';
+import { refuse_scanner } from '$lib/scan_protection';
+import { map_dir } from '$lib/api/map_conf';
 
-const MAP_FILES = ['map.pdf', 'cp_report.pdf', 'thumbnail.webp', 'conf.json'];
+const MAP_FILES: Record<string, string> = {
+  'map.pdf': 'application/pdf',
+  'cp_report.pdf': 'application/pdf',
+  'thumbnail.webp': 'image/webp',
+  'conf.json': 'application/json'
+};
 
 export async function GET(event) {
   const { map_id, file_name } = event.params;
 
   // Only the files a finished map has; map_id is checked as hex by the param matcher, so no path tricks are possible
-  const file_path_abs = `${TEMP_FOLDER}/maps/${map_id}/${file_name}`;
-  if (!MAP_FILES.includes(file_name) || !fs.existsSync(file_path_abs) || !fs.statSync(file_path_abs).isFile()) {
-    if (await notFoundLimiter.check(event)) {
-      console.error('Rate limit exceeded [404]:', event.getClientAddress(), event.url.pathname);
-      throw error(429, 'Preveč zahtev');
-    }
+  const file = `${map_dir(map_id)}/${file_name}`;
+  const st = file_name in MAP_FILES && fs.existsSync(file) ? fs.statSync(file) : undefined;
+  if (!st?.isFile()) {
+    await refuse_scanner(event);
     return new Response('File not found', { status: 404 });
   }
 
-  const file_stream = fs.createReadStream(file_path_abs);
-  const content_type = (() => {
-    if (file_name.endsWith('.pdf')) return 'application/pdf';
-    if (file_name.endsWith('.json')) return 'application/json';
-    if (file_name.endsWith('.png')) return 'image/png';
-    if (file_name.endsWith('.webp')) return 'image/webp';
-    return 'application/octet-stream';
-  })();
-
-  const readable = Readable.toWeb(file_stream) as ReadableStream;
-  return new Response(readable, {
-    headers: {
-      'Content-Type': content_type,
-    },
+  // A regenerated map or an added report replaces the file under the same name, so browsers ask again each time
+  const headers = {
+    'Content-Type': MAP_FILES[file_name],
+    ETag: `"${st.size}-${st.mtimeMs}"`,
+    'Cache-Control': 'no-cache'
+  };
+  if (event.request.headers.get('If-None-Match') === headers.ETag) return new Response(null, { status: 304, headers });
+  return new Response(Readable.toWeb(fs.createReadStream(file)) as ReadableStream, {
+    headers: { ...headers, 'Content-Length': `${st.size}` }
   });
 }
-

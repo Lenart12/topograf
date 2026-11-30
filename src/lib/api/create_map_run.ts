@@ -1,58 +1,67 @@
 import fs from 'node:fs';
+import { Readable } from 'node:stream';
 import type { RequestEvent } from '@sveltejs/kit';
 import { RateLimiter } from 'sveltekit-rate-limiter/server';
 import { MapCreateRequest } from '$lib/api/validation';
 import { runCreateMapPy } from '$lib/api/execute';
-import { TEMP_FOLDER } from '$env/static/private';
-import { CreateMapProgress, ProgressError } from '$lib/api/progress_tracker';
+import { CreateMapProgress, ProgressError, type ProgressTracker } from '$lib/api/progress_tracker';
+import { map_dir } from '$lib/api/map_conf';
 import { dev } from '$app/environment';
+
+const TOO_MANY = 'Preveč zahtev, počakaj nekaj minut in poskusi znova';
 
 const limiter = new RateLimiter({
   IP: [20, 'h'],
   IPUA: [5, 'm']
 });
 
-// A finished map has conf.json (written last) and map.pdf (deleted when the map expires), and the control point
-// report when it was asked for (the map page can add it later)
-export function map_is_ready(validated: MapCreateRequest) {
-  const dir = `${TEMP_FOLDER}/maps/${validated.id}`;
-  const cp = validated.control_points;
-  return fs.existsSync(`${dir}/conf.json`) && fs.existsSync(`${dir}/map.pdf`) &&
-    (!cp.cp_report || cp.cps.length === 0 || fs.existsSync(`${dir}/cp_report.pdf`));
+// The validated request, or the 400 answer that says what is wrong with it
+export async function validated_or_400<T>(validate: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await validate();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : `${error}`;
+    console.log('Bad request:', message);
+    return new Response(message, { status: 400 });
+  }
 }
 
-// Shared by creating a new map and regenerating an expired one
-export async function run_create_map(event: RequestEvent, validated: MapCreateRequest) {
-  const pt = CreateMapProgress.addRun(validated.id);
+// A request for a job already running waits for it, then usually finds its result (a double click, a shared link)
+const in_flight = new Map<string, Promise<Response>>();
+async function once(id: string, run: () => Promise<Response>) {
+  while (in_flight.has(id)) await in_flight.get(id);
+  const job = run();
+  in_flight.set(id, job);
+  try {
+    return await job;
+  } finally {
+    in_flight.delete(id);
+  }
+}
+
+// Runs create_map.py for the request after the rate limit, done makes the answer
+async function run_py(
+  event: RequestEvent,
+  validated: { id: string; extra_sheets?: unknown[] },
+  tracker: ProgressTracker,
+  limiter: RateLimiter,
+  done: () => Response
+) {
+  const pt = tracker.addRun(validated.id);
   const [pt_progress, pt_message, pt_error] = pt;
   pt_message('Začetek obdelave');
-
-  const maps_folder = `${TEMP_FOLDER}/maps`;
-  if (!fs.existsSync(maps_folder)) await fs.promises.mkdir(maps_folder);
-  else if (map_is_ready(validated)) {
-    console.log(`Using cached map`);
-    pt_progress(100);
-    pt_message('Karta je že narejena');
-    CreateMapProgress.finishRun(validated.id);
-    return new Response(validated.id);
-  }
-
-  if (await limiter.isLimited(event)) {
-    if (dev) console.log('Rate limited');
-    else {
-      console.log('Rate limited from', event.getClientAddress());
-      pt_progress(100);
-      pt_error('Preveč zahtev');
-      CreateMapProgress.finishRun(validated.id);
-      return new Response('Preveč zahtev', { status: 429 });
-    }
-  }
-
   try {
-    await validated.write_uploads();
+    if (await limiter.isLimited(event)) {
+      if (dev) console.log('Rate limited');
+      else {
+        console.log('Rate limited from', event.getClientAddress());
+        pt_progress(100);
+        pt_error(TOO_MANY);
+        return new Response(TOO_MANY, { status: 429 });
+      }
+    }
     await runCreateMapPy(validated, event.getClientAddress(), ...pt);
-    console.log(`[${validated.id}] Map created`);
-    return new Response(validated.id);
+    return done();
   } catch (error) {
     if (error instanceof ProgressError) {
       console.error(`[${validated.id}] Progress error: ${error.message}`);
@@ -61,7 +70,58 @@ export async function run_create_map(event: RequestEvent, validated: MapCreateRe
     console.error(error);
     return new Response('Interna napaka pri ustvarjanju karte', { status: 500 });
   } finally {
-    CreateMapProgress.finishRun(validated.id);
-    await validated.remove_uploads();
+    tracker.finishRun(validated.id);
   }
+}
+
+const send_file = (file: string, content_type: string) =>
+  new Response(Readable.toWeb(fs.createReadStream(file)) as ReadableStream, {
+    headers: { 'Content-Type': content_type, 'Content-Length': `${fs.statSync(file).size}` }
+  });
+
+// A preview or reambulation: its file when one was made before, else made now
+export function run_cached(
+  event: RequestEvent,
+  validated: { id: string },
+  tracker: ProgressTracker,
+  limiter: RateLimiter,
+  output_file: string,
+  content_type: string
+) {
+  return once(validated.id, async () => {
+    if (fs.existsSync(output_file)) {
+      console.log(`[${validated.id}] Returning cached file`);
+      return send_file(output_file, content_type);
+    }
+    console.log(`[${validated.id}] Request for ${output_file}`);
+    return run_py(event, validated, tracker, limiter, () => send_file(output_file, content_type));
+  });
+}
+
+// A finished map has conf.json (written last) and map.pdf (deleted when the map expires), and the control point
+// report when it was asked for (the map page can add it later)
+export function map_is_ready(validated: MapCreateRequest) {
+  const dir = map_dir(validated.id);
+  const cp = validated.control_points;
+  return fs.existsSync(`${dir}/conf.json`) && fs.existsSync(`${dir}/map.pdf`) &&
+    (!cp.cp_report || cp.cps.length === 0 || fs.existsSync(`${dir}/cp_report.pdf`));
+}
+
+// Shared by creating a new map and regenerating an expired one
+export function run_create_map(event: RequestEvent, validated: MapCreateRequest) {
+  return once(validated.id, async () => {
+    if (map_is_ready(validated)) {
+      console.log(`[${validated.id}] Using cached map`);
+      return new Response(validated.id);
+    }
+    try {
+      await validated.write_uploads();
+      return await run_py(event, validated, CreateMapProgress, limiter, () => {
+        console.log(`[${validated.id}] Map created`);
+        return new Response(validated.id);
+      });
+    } finally {
+      await validated.remove_uploads();
+    }
+  });
 }

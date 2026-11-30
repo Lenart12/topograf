@@ -34,6 +34,8 @@ export const handle: Handle = async ({ event, resolve }) => {
   const response = await resolve(event);
   // Kept out of search results but still fetchable, so link previews keep their thumbnail
   if (route.startsWith('/maps/')) response.headers.set('X-Robots-Tag', 'noindex');
+  response.headers.set('X-Content-Type-Options', 'nosniff');
+  response.headers.set('Content-Security-Policy', "frame-ancestors 'self'");
   return response;
 }
 

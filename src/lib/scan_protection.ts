@@ -1,4 +1,4 @@
-import type { RequestEvent } from "@sveltejs/kit";
+import { error, type RequestEvent } from "@sveltejs/kit";
 import { RateLimiter } from "sveltekit-rate-limiter/server";
 import { SESSION_COOKIE, session_ok } from "$lib/server/admin_auth";
 
@@ -10,7 +10,7 @@ const notFoundLimiter = new RateLimiter({
 })
 
 
-export default {
+const scan_protection = {
   _timedOut: new Set<string>(),
 
   async isLimited(event: RequestEvent) {
@@ -35,4 +35,14 @@ export default {
     }
     return limited;
   },
+}
+
+export default scan_protection;
+
+// A missing map or file counts against the address, refused once it has asked for too many (scanners)
+export async function refuse_scanner(event: RequestEvent) {
+  if (await scan_protection.check(event)) {
+    console.error('Rate limit exceeded [404]:', event.getClientAddress(), event.url.pathname);
+    error(429, 'Preveč zahtev');
+  }
 }

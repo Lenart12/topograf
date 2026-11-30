@@ -1,22 +1,17 @@
 import fs from 'node:fs';
-import { TEMP_FOLDER } from '$env/static/private';
-import { error } from '@sveltejs/kit';
-import notFoundLimiter from '$lib/scan_protection';
-import { kept_inputs } from '$lib/api/map_conf';
+import { refuse_scanner } from '$lib/scan_protection';
+import { has_conf, kept_inputs, map_dir, read_conf } from '$lib/api/map_conf';
+
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', pgw: 'text/plain' };
 
 // Uploads of a map, so editing it can send them again. Only names its conf.json lists are served.
 export async function GET(event) {
   const { map_id, file_name } = event.params;
-  const map_dir = `${TEMP_FOLDER}/maps/${map_id}`;
-  const conf = fs.existsSync(`${map_dir}/conf.json`)
-    ? JSON.parse(await fs.promises.readFile(`${map_dir}/conf.json`, 'utf8'))
-    : {};
-  if (!kept_inputs(conf, map_dir).some(([, stored]) => stored === file_name)) {
-    if (await notFoundLimiter.check(event)) {
-      console.error('Rate limit exceeded [404]:', event.getClientAddress(), event.url.pathname);
-      throw error(429, 'Preveč zahtev');
-    }
+  const conf = has_conf(map_id) ? await read_conf(map_id) : {};
+  if (!kept_inputs(conf, map_dir(map_id)).some(([, stored]) => stored === file_name)) {
+    await refuse_scanner(event);
     return new Response('File not found', { status: 404 });
   }
-  return new Response(await fs.promises.readFile(`${map_dir}/inputs/${file_name}`));
+  const type = TYPES[file_name.split('.').pop()!.toLowerCase()] ?? 'application/octet-stream';
+  return new Response(await fs.promises.readFile(`${map_dir(map_id)}/inputs/${file_name}`), { headers: { 'Content-Type': type } });
 }

@@ -60,10 +60,13 @@ export async function runCreateMapPy(request: { id: string; extra_sheets?: unkno
     let last_error = 'Interna napaka';
     createInterface({ input: child.stderr }).on('line', (line) => {
       if (line.length === 0) return;
-      if (line.startsWith('PROGRESS: ')) on_progress(parseFloat(line.substring(10)));
-      else if (line.startsWith('MESSAGE: ')) on_message(line.substring(9));
-      else if (line.startsWith('ERROR: ')) {
-        last_error = line.substring(7);
+      // The lines create_map.py prints with --emit-progress
+      const [kind, ...rest] = line.split(': ');
+      const value = rest.join(': ');
+      if (kind === 'PROGRESS') on_progress(parseFloat(value));
+      else if (kind === 'MESSAGE') on_message(value);
+      else if (kind === 'ERROR') {
+        last_error = value;
         on_error(last_error);
       }
       else console.error(line);

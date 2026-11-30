@@ -4,6 +4,7 @@ import pLimit from 'p-limit';
 import { TEMP_FOLDER } from '$env/static/private';
 import type { AdminMapEntry, AdminSheet } from '$lib/types';
 import { expand_sheets } from '$lib/api/dto';
+import { layer_names } from '$lib/api/map_conf';
 
 // Each job updates its own entry (update_index); a full rebuild every night, after the cache pruning
 // (hooks.server.ts), catches what jobs don't report, like pruned PDFs and the cache folder sizes. A cold full scan of ~5000 map folders
@@ -68,7 +69,7 @@ function from_request(r: any) {
     cps: cp?.cps?.length ?? 0,
     cp_report: !!cp?.cp_report,
     // An option counts when any sheet uses it
-    reambulation: Math.max(...all.map((s) => (s.reambulation_layers ?? s.reamulation_layers ?? []).length)), // typo in older maps
+    reambulation: Math.max(...all.map((s) => layer_names(s).length)),
     pas_mix: Math.max(...sheets.map((s) => s.pas_mix)),
     mag_north: all.some((s) => !!s.mag_north),
     images: all.some((s) => !!(s.slikal || s.slikad)),

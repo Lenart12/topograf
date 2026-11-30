@@ -3,6 +3,7 @@ import path from 'node:path';
 import { error } from '@sveltejs/kit';
 import { TEMP_FOLDER } from '$env/static/private';
 import { get_index } from '$lib/server/admin_index';
+import { map_dir } from '$lib/api/map_conf';
 import type { PageServerLoad } from './$types';
 
 export const load = (async ({ params }) => {
@@ -10,7 +11,7 @@ export const load = (async ({ params }) => {
   const entry = (await get_index()).entries.find((e) => e.id === map_id);
   if (!entry) error(404, `Karta z ID ${map_id} ne obstaja`);
 
-  const dir = `${TEMP_FOLDER}/maps/${map_id}`;
+  const dir = map_dir(map_id);
   const read = (file: string) => fs.readFile(file, 'utf8').catch(() => undefined);
   const listing = await fs.readdir(dir, { recursive: true, withFileTypes: true }).catch(() => []);
   const files = await Promise.all(
