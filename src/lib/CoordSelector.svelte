@@ -4,6 +4,7 @@
 	import * as dtk50 from '$lib/dtk50_borders';
 	import LeafletMap from './LeafletMap.svelte';
 	import { createEventDispatcher } from 'svelte';
+	import { ask } from '$lib/confirm';
 	import {
 		layer_overlay,
 		reambulation_placed,
@@ -30,14 +31,15 @@
 	const dispatch = createEventDispatcher();
 
 	let draw_frames: (list: typeof sheets, active: number) => void;
-	let place_marker: (latlng: LatLngExpression, confirm?: boolean) => void;
+	let place_marker: (latlng: LatLngExpression, confirm?: boolean) => Promise<void>;
 
-	const confirm_move = () => {
+	const confirm_move = async () => {
 		if (
 			ask_before_moving &&
-			!confirm(
-				'Ali res želiš premakniti območje karte?\nPredogled bo treba ustvariti znova. Kontrolne točke ostanejo na svojih koordinatah, zato so lahko izven novega območja.'
-			)
+			!(await ask(
+				'Premaknem območje karte?',
+				'Predogled bo treba ustvariti znova. Kontrolne točke ostanejo na svojih koordinatah, zato so lahko izven novega območja.'
+			))
 		) {
 			return false;
 		}
@@ -150,8 +152,8 @@
 			});
 		};
 
-		place_marker = (latlng: LatLngExpression, confirm: boolean | undefined = true) => {
-			if (confirm && !confirm_move()) {
+		place_marker = async (latlng: LatLngExpression, confirm: boolean | undefined = true) => {
+			if (confirm && !(await confirm_move())) {
 				console.log('place to', latlng, 'canceled');
 				return;
 			}
@@ -168,19 +170,24 @@
 			_map_center_e = latlng.lng;
 			map_center_n = latlng.lat;
 			map_center_e = latlng.lng;
-			map_center_marker.on('move', (e) => {
-				console.log('move', e);
-				if (!confirm_move()) {
-					console.log('stopping!');
-					// @ts-expect-error e is LeafletEvent but should be MarkerDragEvent or something
-					place_marker(e.oldLatLng, false);
-					return;
-				}
+			const set_center = () => {
 				latlng = map_center_marker.getLatLng();
 				_map_center_n = latlng.lat;
 				_map_center_e = latlng.lng;
 				map_center_n = latlng.lat;
 				map_center_e = latlng.lng;
+			};
+			// The area follows the marker while dragging, or once dropped when the move has to be confirmed first
+			let drag_from: LatLngExpression;
+			map_center_marker.on('dragstart', () => (drag_from = map_center_marker.getLatLng()));
+			map_center_marker.on('drag', () => {
+				if (ask_before_moving) return;
+				dispatch('confirmed_move');
+				set_center();
+			});
+			map_center_marker.on('dragend', async () => {
+				if (await confirm_move()) set_center();
+				else map_center_marker.setLatLng(drag_from);
 			});
 		};
 
@@ -202,15 +209,18 @@
 	}
 
 	// A centre set elsewhere (the lat/lon fields, a layer's area, an import): Cancel puts the old one back
-	function move_to_center() {
-		if (!confirm_move()) {
+	async function move_to_center() {
+		if (!(await confirm_move())) {
 			map_center_n = _map_center_n;
 			map_center_e = _map_center_e;
 			return;
 		}
 		place_marker([map_center_n, map_center_e], false);
 	}
-	$: if (place_marker !== undefined && (map_center_e !== _map_center_e || map_center_n !== _map_center_n))
+	$: if (
+		place_marker !== undefined &&
+		(map_center_e !== _map_center_e || map_center_n !== _map_center_n)
+	)
 		move_to_center();
 </script>
 

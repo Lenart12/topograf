@@ -1,10 +1,16 @@
 <script lang="ts">
 	import '../app.postcss';
-	import { AppShell, AppBar } from '@skeletonlabs/skeleton';
+	import { AppShell, AppBar, Modal, getModalStore, initializeStores } from '@skeletonlabs/skeleton';
 	import { LightSwitch } from '@skeletonlabs/skeleton';
+	import { use_modal } from '$lib/confirm';
 	import logo_scukabarvno from '$lib/assets/logo-scukabarvno.webp';
 	import github_mark from '$lib/assets/github-mark.svg';
+
+	initializeStores();
+	use_modal(getModalStore());
 </script>
+
+<Modal buttonTextCancel="Prekliči" buttonTextConfirm="Potrdi" buttonPositive="variant-filled-primary" />
 
 <!-- App Shell -->
 <AppShell>

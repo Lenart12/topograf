@@ -5,6 +5,7 @@
 	import MapPreview from '$lib/MapPreview.svelte';
 	import SheetField from '$lib/SheetField.svelte';
 	import { get_cp_name } from '$lib';
+	import { ask } from '$lib/confirm';
 	import { MAX_CP_NAME } from '$lib/api/dto';
 	import { sheet_requests } from '$lib/map_settings';
 	import { active_sheet, sheets } from '$lib/sheets';
@@ -65,7 +66,10 @@
 	}
 
 	const confirm_all = (what: string) =>
-		confirm(`Nastavim ${what} vsem ${$control_points.length} točkam? Njihove lastne nastavitve se izgubijo.`);
+		ask(
+			`Nastavim ${what} vsem ${$control_points.length} točkam?`,
+			'Njihove lastne nastavitve se izgubijo.'
+		);
 
 	let import_error = '';
 	async function load_cps_json(event: Event) {
@@ -84,7 +88,11 @@
 			return;
 		}
 
-		if ($control_points.length && !confirm('Uvoz zamenja obstoječe kontrolne točke. Nadaljujem?')) return;
+		if (
+			$control_points.length &&
+			!(await ask('Uvozim kontrolne točke?', 'Uvoz zamenja obstoječe kontrolne točke.'))
+		)
+			return;
 		import_cps_file(json);
 
 		if (json.bounds) {
@@ -240,8 +248,8 @@
 								</select>
 								<button
 									class="btn btn-sm variant-soft"
-									on:click={() => {
-										if (!confirm_all('vrsto')) return;
+									on:click={async () => {
+										if (!(await confirm_all('vrsto'))) return;
 										$control_points = $control_points.map((cp, i) => {
 											cp.options.kind =
 												$cp_settings.default_kind == 'auto'
@@ -268,8 +276,8 @@
 								/>
 								<button
 									class="btn btn-sm variant-soft"
-									on:click={() => {
-										if (!confirm_all('barvo')) return;
+									on:click={async () => {
+										if (!(await confirm_all('barvo'))) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.color = $cp_settings.default_color;
 											return cp;
@@ -293,8 +301,8 @@
 								/>
 								<button
 									class="btn btn-sm variant-soft"
-									on:click={() => {
-										if (!confirm_all('povezavo')) return;
+									on:click={async () => {
+										if (!(await confirm_all('povezavo'))) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.connect_next = $cp_settings.default_connect;
 											return cp;
@@ -314,8 +322,8 @@
 								/>
 								<button
 									class="btn btn-sm variant-soft"
-									on:click={() => {
-										if (!confirm_all('barvo povezave')) return;
+									on:click={async () => {
+										if (!(await confirm_all('barvo povezave'))) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.color_line = $cp_settings.default_line_color;
 											return cp;
@@ -388,8 +396,9 @@
 			{#if cps_outside.length > 0}
 				<p class="variant-soft-warning p-2 rounded-container-token">
 					<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-					Izven območja karte: {cps_outside.map((cp) => get_cp_name(cp, $control_points)).join(', ')}.
-					Premakni območje ali točke.
+					Izven območja karte: {cps_outside
+						.map((cp) => get_cp_name(cp, $control_points))
+						.join(', ')}. Premakni območje ali točke.
 				</p>
 			{/if}
 
@@ -577,9 +586,11 @@
 				{#if $control_points.length > 0}
 					<button
 						class="btn variant-filled-error"
-						on:click={() =>
-							confirm(`Odstranim vse kontrolne točke (${$control_points.length})? Tega ni mogoče razveljaviti.`) &&
-							clear_cps()}
+						on:click={async () =>
+							(await ask(
+								`Odstranim vse kontrolne točke (${$control_points.length})?`,
+								'Tega ni mogoče razveljaviti.'
+							)) && clear_cps()}
 					>
 						<iconify-icon icon="mdi:map-marker-remove-variant"></iconify-icon> Odstrani vse kontrolne
 						točke

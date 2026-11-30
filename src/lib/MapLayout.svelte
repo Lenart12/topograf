@@ -6,6 +6,7 @@
 	import SheetField from '$lib/SheetField.svelte';
 	import proj4 from '$lib/proj';
 	import { MAX_PAPER_CM } from '$lib/api/dto';
+	import { ask } from '$lib/confirm';
 
 	const sizes = [
 		['a5', 'A5'],
@@ -58,7 +59,7 @@
 		]);
 		$map_settings = { ...$map_settings, map_center_n: lat, map_center_e: lon };
 	}
-	function delete_sheet(i: number) {
+	async function delete_sheet(i: number) {
 		const after = $sheets.length - 1 - i;
 		const renumbered =
 			after === 0
@@ -66,7 +67,13 @@
 				: after === 1
 					? ` List ${i + 2} postane list ${i + 1}.`
 					: ` Listi od ${i + 2} naprej se preštevilčijo.`;
-		if (confirm(`Odstranim list ${i + 1} z njegovimi nastavitvami?${renumbered}`)) remove_sheet(i);
+		if (
+			await ask(
+				`Odstranim list ${i + 1}?`,
+				`List se odstrani z vsemi svojimi nastavitvami.${renumbered}`
+			)
+		)
+			remove_sheet(i);
 	}
 	const paper_keys = ['velikost', 'postavitev', 'custom_w_cm', 'custom_h_cm'];
 
@@ -199,7 +206,9 @@
 						/>
 					</div>
 					{#if !custom_size_valid}
-						<p class="text-error-500 text-sm">Širina mora biti vsaj 14 cm, višina vsaj 10 cm, papir največ A2 (42 × 59,4 cm).</p>
+						<p class="text-error-500 text-sm">
+							Širina mora biti vsaj 14 cm, višina vsaj 10 cm, papir največ A2 (42 × 59,4 cm).
+						</p>
 					{/if}
 				</SheetField>
 			{:else}
