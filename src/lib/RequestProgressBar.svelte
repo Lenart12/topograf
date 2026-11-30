@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { RequestType } from '$lib/api/validation';
-	import { onMount } from 'svelte';
+	import { onDestroy } from 'svelte';
 	import type { ProgressProccess } from './api/progress_tracker';
   import { ProgressRadial } from '@skeletonlabs/skeleton';
   export let request_type: RequestType;
@@ -9,11 +9,15 @@
   let progress: number | undefined = undefined;
   let message = 'Priprava obdelave';
 
+  // One loop at a time: a new id or leaving the page stops the old one
+  let controller: AbortController | undefined;
+
   async function monitor_progress(progress_id: string) {
+    controller?.abort();
     if (!progress_id) {
       return;
     }
-    console.log('monitor_progress', progress_id);
+    const { signal } = (controller = new AbortController());
     let current_progress: ProgressProccess | undefined;
     const progress_url = `/api/${request_type}/${progress_id}/progress`
     for(;;) {
@@ -22,11 +26,13 @@
         {
           body: current_progress && JSON.stringify(current_progress),
           method: 'POST',
+          signal,
           headers: {
             'Content-Type': 'application/json'
           }
         }
-      );
+      ).catch(() => undefined);
+      if (!progress_request) break; // Aborted or offline
       // 408: no change within the long-poll window (e.g. waiting in the queue), just ask again
       if (progress_request.status === 408) continue;
       if (!progress_request.ok) {
@@ -37,15 +43,13 @@
       if ((current_progress.progress ?? 0) >= 100) {
         break;
       }
-      console.log(current_progress);
       progress = current_progress.progress;
       message = current_progress.message ?? message;
     }
   }
 
   $: monitor_progress(progress_id);
-  onMount(() => {
-  });
+  onDestroy(() => controller?.abort());
 </script>
 
 <div class="flex flex-col items-center gap-4">

@@ -26,9 +26,9 @@ const pt_err = use_pt_debug ? console.error : () => { }
 
 export class ProgressTracker {
   private _runs: Map<string, ProgressProccess> = new Map()
-  private _waiting: Map<string, WaitingPromise> = new Map()
+  // Every poll of a run waits on its own, so a poll the client abandoned never blocks the next one
+  private _waiting: Map<string, Set<WaitingPromise>> = new Map()
 
-  public static E_WAITING = 'Already waiting for progress'
   public static E_WAIT_TIMEOUT = 'Timeout waiting for progress'
   public static E_MISSING_RUN = 'Missing progress run'
 
@@ -42,17 +42,17 @@ export class ProgressTracker {
       (progress: number) => {
         pt_dbg(`Progress[${id}]: ${progress}`)
         run.progress = progress
-        this._finish_wait(id)
+        this._finish_wait_all(id)
       },
       (message: string) => {
         pt_dbg(`Message[${id}]: ${message}`)
         run.message = message
-        this._finish_wait(id)
+        this._finish_wait_all(id)
       },
       (error: string) => {
         pt_err(`Error[${id}]: ${error}`)
         run.error = error
-        this._finish_wait(id)
+        this._finish_wait_all(id)
       }
     ]
   }
@@ -69,19 +69,14 @@ export class ProgressTracker {
     if (!this.hasRun(id)) return
     pt_dbg(`Run[${id}]: finish`)
 
-    this._waiting.get(id)?.resolve(this.getRun(id)!)
+    const run = this.getRun(id)!
+    this._waiting.get(id)?.forEach((w) => w.resolve(run))
     this._runs.delete(id)
   }
 
   private _wait_counter = 0
   public wait(id: string, current?: ProgressProccess): Promise<ProgressProccess> {
     const this_wait = this._wait_counter++
-    if (this._waiting.has(id)) {
-      return new Promise((_, reject) => {
-        reject(new Error(ProgressTracker.E_WAITING))
-      })
-    }
-
     let immediate_finish = current === undefined && this.hasRun(id)
 
     if (current !== undefined && !this.hasRun(id)) {
@@ -98,7 +93,9 @@ export class ProgressTracker {
         pt_dbg(`Waiting[${id}-${this_wait}]: cleanup`)
         clearTimeout(waiting_promise.finish_timeout)
         clearTimeout(waiting_promise.timeout)
-        this._waiting.delete(id)
+        const waiting = this._waiting.get(id)
+        waiting?.delete(waiting_promise)
+        if (waiting?.size === 0) this._waiting.delete(id)
       }
       waiting_promise.resolve = (value) => {
         pt_dbg(`Waiting[${id}-${this_wait}]: resolve`)
@@ -112,19 +109,23 @@ export class ProgressTracker {
       }
       waiting_promise.timeout = setTimeout(() => {
         pt_err(`Waiting[${id}-${this_wait}]: timeout`)
-        waiting_promise.reject(new Error(ProgressTracker.E_WAIT_TIMEOUT))
+        // No run by now: it finished, or its request never started one, so the client stops asking
+        waiting_promise.reject(new Error(this.hasRun(id) ? ProgressTracker.E_WAIT_TIMEOUT : ProgressTracker.E_MISSING_RUN))
       }, 30000)
-      this._waiting.set(id, waiting_promise)
+      if (!this._waiting.has(id)) this._waiting.set(id, new Set())
+      this._waiting.get(id)!.add(waiting_promise)
       if (immediate_finish) {
         pt_dbg(`Waiting[${id}-${this_wait}]: immediate finish`)
-        this._finish_wait(id)
+        this._finish_wait(waiting_promise, id)
       }
     })
   }
 
-  private _finish_wait(id: string) {
-    const waiting_promise = this._waiting.get(id)
-    if (waiting_promise === undefined) return
+  private _finish_wait_all(id: string) {
+    this._waiting.get(id)?.forEach((w) => this._finish_wait(w, id))
+  }
+
+  private _finish_wait(waiting_promise: WaitingPromise, id: string) {
     if (!waiting_promise.finish_deadline) {
       waiting_promise.finish_deadline = Date.now() + 100
     }
@@ -163,8 +164,6 @@ export class ProgressTracker {
         return new Response(error.message, { status: 404 });
       } else if (error.message === ProgressTracker.E_WAIT_TIMEOUT) {
         return new Response(error.message, { status: 408 });
-      } else if (error.message === ProgressTracker.E_WAITING) {
-        return new Response(error.message, { status: 429 });
       } else {
         return new Response(`${error}`, { status: 400 });
       }
