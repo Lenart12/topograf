@@ -5,10 +5,10 @@ import logging
 import math
 import numpy as np
 import os
-import shutil
 import sys
 import tempfile
 import traceback
+import zipfile
 import img2pdf
 import io
 import pikepdf
@@ -103,7 +103,7 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), map_to_grid, kept_layers
 
 
-def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, raster_type, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
+def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
     map_draw = ImageDraw.Draw(map_img)
     pt.step(0)
     # Draw grid on the map
@@ -133,40 +133,22 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
         if not cs_to.is_projected:
             raise ProgressError('Želeni koordinatni sistem mora biti projeciran.')
 
-        # Do not draw grid lines near black pixels in the map
-        def should_draw_grid_line(x0, y0, line_dir):
-            (x0, y0) = map_to_grid(x0, y0)
-            
-            # check 3 wide area += 10 dir around the point for dark pixels (black or near black)
-            if line_dir == 'x':
-                for x in range(x0 - 2, x0 + 3):
-                    if x < 0 or x >= grid_img.size[0]:
-                        continue
-                    for y in range(y0 - 10, y0 + 10):
-                        if y < 0 or y >= grid_img.size[1]:
-                            continue
-                        col = grid_img.getpixel((x, y))
-                        if col[0] < 20 and col[1] < 20 and col[2] < 20:
-                            return False
-            else:
-                for x in range(x0 - 10, x0 + 10):
-                    if x < 0 or x >= grid_img.size[0]:
-                        continue
-                    for y in range(y0 - 2, y0 + 3):
-                        if y < 0 or y >= grid_img.size[1]:
-                            continue
-                        col = grid_img.getpixel((x, y))
-                        if col[0] < 20 and col[1] < 20 and col[2] < 20:
-                            return False
+        # A grid line is black, but darkens the map instead where dark detail is near: within 2 px across the line
+        # and 10 px along it
+        grid_rgb = np.asarray(grid_img.convert('RGB'))
+        dark = (grid_rgb < 20).all(axis=2)
+        darker = np.clip(grid_rgb.astype(np.int16) - 90, 0, 255).astype(np.uint8)
 
-            return True
+        def line_colors(dark, darker, c, g0, g1):
+            """Colours of a line down column c of the grid, rows g0..g1 (a horizontal line uses the transposed grid)"""
+            band = dark[:, max(c - 2, 0):c + 3].any(axis=1)
+            dark_count = np.concatenate([[0], np.cumsum(band)])
+            g = np.arange(g0, g1)
+            near = dark_count[np.clip(g + 10, 0, len(band))] - dark_count[np.clip(g - 10, 0, len(band))] > 0
+            colors = np.zeros((len(g), 3), np.uint8)
+            colors[near] = darker[np.clip(g[near], 0, len(band) - 1), c]
+            return colors
 
-        auto_darken = True
-        # DTK25 has baked in grid lines, so we just repaint them
-        if raster_type == dto.RasterType.DTK25:
-            auto_darken = False
-
-        # Draw grid lines on the map
         def draw_grid_line(x0, y0, x1, y1, line_dir):
             x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
             gx0, gy0 = map_to_grid(x0, y0)
@@ -175,27 +157,14 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
                 assert(abs(gx0 - gx1) <= 1)
                 if max(gx0, gx1) >= grid_img.size[0] or min(gx0, gx1) < 0:
                     return # skip line if it is outside the grid
-                for y in range(int(y0), int(y1)):
-                    if not auto_darken or should_draw_grid_line(x0, y, line_dir):
-                        map_draw.line((x0, y, x0 + 1, y), fill='black')
-                    else:
-                        # Darken the pixel
-                        col = grid_img.getpixel(map_to_grid(x0, y))
-                        col = (max(0, col[0] - 90), max(0, col[1] - 90), max(0, col[2] - 90))              
-                        map_draw.line((x0, y, x0 + 1, y), fill=col)
-
+                colors = line_colors(dark, darker, gx0, gy0, gy0 + y1 - y0)
+                map_img.paste(Image.fromarray(np.stack([colors] * 2, axis=1)), (x0, y0)) # 2 px wide
             elif line_dir == 'y':
                 assert(abs(gy0 - gy1) <= 1)
                 if max(gy0, gy1) >= grid_img.size[1] or min(gy0, gy1) < 0:
                     return # skip line if it is outside the grid
-                for x in range(int(x0), int(x1)):
-                    if not auto_darken or should_draw_grid_line(x, y0, line_dir):
-                        map_draw.line((x, y0, x, y0 + 1), fill='black')
-                    else:
-                        # Darken the pixel
-                        col = grid_img.getpixel(map_to_grid(x, y0))
-                        col = (max(0, col[0] - 90), max(0, col[1] - 90), max(0, col[2] - 90))
-                        map_draw.line((x, y0, x, y0 + 1), fill=col)
+                colors = line_colors(dark.T, darker.transpose(1, 0, 2), gy0, gx0, gx0 + x1 - x0)
+                map_img.paste(Image.fromarray(np.stack([colors] * 2)), (x0, y0))
 
         superscript_map = {
             "0": "", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"}
@@ -717,7 +686,7 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
-    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.grid_epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
+    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.grid_epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
@@ -808,7 +777,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
         thumbnails[-1].thumbnail((1024, 1024))
         sheet_pt.msg('Optimizacija karte')
         tf = tempfile.TemporaryFile()
-        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI)) # optimize=True took 4x longer for 1-2 % smaller
+        map_img.save(tf, format='png', dpi=(TARGET_DPI, TARGET_DPI), compress_level=3) # Level 6 and optimize=True took longer for 1-2 % smaller
         tf.seek(0)
         pages.append((tf, map_img.size, grid_rect, (sheet.map_w, sheet.map_s, sheet.map_e, sheet.map_n)))
         del map_img
@@ -928,29 +897,21 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
 
     file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 
-    work_dir = get_cache_dir('create_reambulation')
-    this_work_dir = os.path.join(work_dir, f'{r.id}.{os.getpid()}') # Identical requests may run at the same time
-    os.makedirs(this_work_dir)
-
     pt.msg('Shranjevanje slojev')
     images = {'reambulacija': reambulation_img, 'osnova': raster_img, **extra_layers}
     if grid_img:
         images['koordinate'] = grid_img
-    for name, img in pt.over_range(0.5, 0.8, images.items()):
-        img.save(os.path.join(this_work_dir, f'{name}-{file_bounds}.png'))
-
-    for name, img in images.items():
-        # World file C, F is the top-left pixel center
-        transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
-        with open(os.path.join(this_work_dir, f'{name}-{file_bounds}.pgw'), 'w') as f:
-            f.writelines(f'{v}\n' for v in (transform.a, transform.d, transform.b, transform.e, transform.c, transform.f))
-
-    pt.msg('Arhiviranje slojev')
     dst_dir = get_cache_dir('reambulations')
-    archive = shutil.make_archive(os.path.join(dst_dir, f'{r.id}.{os.getpid()}.part'), 'zip', this_work_dir)
+    archive = os.path.join(dst_dir, f'{r.id}.{os.getpid()}.part') # Identical requests may run at the same time
+    with zipfile.ZipFile(archive, 'w') as z: # Stored, PNGs are compressed already
+        for name, img in pt.over_range(0.5, 0.95, images.items()):
+            png = io.BytesIO()
+            img.save(png, format='png')
+            z.writestr(f'{name}-{file_bounds}.png', png.getvalue())
+            # World file C, F is the top-left pixel center
+            transform = rasterio.transform.from_bounds(r.map_w, r.map_s, r.map_e, r.map_n, *img.size) * rasterio.transform.Affine.translation(0.5, 0.5)
+            z.writestr(f'{name}-{file_bounds}.pgw', ''.join(f'{v}\n' for v in (transform.a, transform.d, transform.b, transform.e, transform.c, transform.f)))
     os.replace(archive, os.path.join(dst_dir, f'{r.id}.zip'))
-
-    shutil.rmtree(this_work_dir, ignore_errors=True)
     pt.step(1)
     pt.msg('Končano')
 

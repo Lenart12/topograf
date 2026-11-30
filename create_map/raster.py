@@ -97,7 +97,7 @@ def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds
         source = xyzservices.TileProvider(url=tiles_url, attribution="", name="url", max_zoom=max_zoom)
         contextily.set_cache_dir(get_cache_dir('tiles'))
         logger.info(f'Using zoom adjustment of {zoom_adjust}')
-        mosaic_web, extent_web = contextily.bounds2img(*bounds_3857, source=source, zoom_adjust=zoom_adjust)
+        mosaic_web, extent_web = contextily.bounds2img(*bounds_3857, source=source, zoom_adjust=zoom_adjust, n_connections=2) # The OSM tile policy allows 2
         # Warp the tiles to EPSG:3794
         pt.step(0.6)
         mosaic_d96, extent_d96 = contextily.warp_tiles(mosaic_web, extent_web, 'EPSG:3794', rasterio.enums.Resampling.lanczos)
@@ -178,7 +178,7 @@ CACHE_MAX_AGE_S = {
     'map_previews': 30 * 24 * 3600,
     'uploads': 24 * 3600, # Per-request folders the server failed to remove
     'reambulations': TILE_CACHE_MAX_AGE_S, # Zips hold web layers (PAS, POF)
-    'create_reambulation': 24 * 3600, # Work folders of failed runs
+    'create_reambulation': 24 * 3600, # Work folders older versions left behind
 }
 
 def prune_caches():
