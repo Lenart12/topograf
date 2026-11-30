@@ -646,7 +646,7 @@ def mag_declination(e, n, when: datetime.date):
     clockwise, at a point. pyproj's convergence is the negative of true north from grid north."""
     lon, lat = pyproj.Transformer.from_crs('EPSG:3794', 'EPSG:4326', always_xy=True).transform(e, n)
     declination = GeoMag().calculate(lat, lon, 0, when.year + (when.timetuple().tm_yday - 1) / 365).d
-    return declination, declination + pyproj.Proj('EPSG:3794').get_factors(lon, lat).meridian_convergence
+    return declination, declination - pyproj.Proj('EPSG:3794').get_factors(lon, lat).meridian_convergence
 
 def draw_mag_north(grid_img, grid_angle):
     """ISOM 601 magnetic north lines in blue on the map raster at grid_angle degrees from the frame, 30 mm apart and
