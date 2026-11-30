@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { expand_sheets } from '$lib/api/dto';
 	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { onMount } from 'svelte';
 	import proj4 from '$lib/proj';
@@ -68,7 +69,7 @@
 		}, 1500);
 	};
 	const course_length = legs.reduce((sum: number, leg) => sum + (leg ?? 0), 0);
-	const sheets = [c, ...(c.extra_sheets ?? []).map((o) => ({ ...c, ...o }))];
+	const sheets = expand_sheets(c);
 	// Older maps may miss some fields, rows without a value are not shown
 	const map_properties = [
 		['Merilo', `1 : ${fmt_int(c.target_scale)}`],

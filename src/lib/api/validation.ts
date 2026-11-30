@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME } from "./dto";
+import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME, CP_KINDS } from "./dto";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
@@ -121,7 +121,6 @@ function parse_range(v: unknown, cp_count: number): [number, number] {
   return [v[0], v[1]];
 }
 
-const KINDS = ['circle', 'triangle', 'directed_triangle', 'finish', 'dot', 'skip', 'point'];
 // A sheet's own point style: style keys of control_points, and per point (by index) its own look
 function check_sheet_points(v: unknown, cp_count: number) {
   const wrong = () => { throw new Error('Slog kontrolnih točk na listu je napačen'); };
@@ -140,7 +139,7 @@ function check_sheet_points(v: unknown, cp_count: number) {
     if (!/^\d+$/.test(i) || Number(i) >= cp_count || !is_object(style)) wrong();
     for (const [k, x] of Object.entries(style as Record<string, unknown>)) {
       if (!(POINT_STYLE_KEYS as readonly string[]).includes(k)) wrong();
-      if (k === 'kind' ? !KINDS.includes(x as string)
+      if (k === 'kind' ? !(CP_KINDS as readonly string[]).includes(x as string)
         : k === 'name' ? !(typeof x === 'string' && x.length <= MAX_CP_NAME)
           : k === 'connect_next' ? typeof x !== 'boolean'
             : !(typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x))) wrong();

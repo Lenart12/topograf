@@ -14,7 +14,9 @@ import {
 	POINT_STYLE_KEYS,
 	type ControlPointFont,
 	type ControlPointOptions,
-	type ControlPointsConfig
+	type ControlPointsConfig,
+	type PointsDiff,
+	points_merge
 } from './api/dto';
 
 export type ControlPoint = { id: number; options: ControlPointOptions };
@@ -152,10 +154,7 @@ export function control_points_config(s: CpSettings, cps: ControlPoint[]): Contr
 	};
 }
 
-// What a sheet changes of sheet 1's points: the style keys, and the point keys by point index
-export type PointsDiff = Partial<Pick<ControlPointsConfig, (typeof CP_STYLE_KEYS)[number]>> & {
-	cps?: Record<number, Partial<ControlPointOptions>>;
-};
+// What a sheet changes of sheet 1's points
 export function points_diff(a: ControlPointsConfig, b: ControlPointsConfig): PointsDiff {
 	const d: Record<string, unknown> = {};
 	for (const k of CP_STYLE_KEYS) if (b[k] !== a[k]) d[k] = b[k];
@@ -167,9 +166,6 @@ export function points_diff(a: ControlPointsConfig, b: ControlPointsConfig): Poi
 	});
 	if (Object.keys(cps).length) d.cps = cps;
 	return d;
-}
-export function points_merge<T extends ControlPointsConfig>(a: T, d: PointsDiff = {}): T {
-	return { ...a, ...d, cps: a.cps.map((p, i) => ({ ...p, ...d.cps?.[i] })) };
 }
 
 // An exported course: sheet 1 at the top level, as a single-sheet file, under sheets what the others change of it

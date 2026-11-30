@@ -8,13 +8,8 @@
 	import Instructions from '$lib/Instructions.svelte';
 	import ControlPoints from '$lib/ControlPoints.svelte';
 	import { get } from 'svelte/store';
-	import {
-		control_points,
-		cp_settings,
-		cp_settings_from,
-		import_cps,
-		points_merge
-	} from '$lib/control_points';
+	import { control_points, cp_settings, cp_settings_from, import_cps } from '$lib/control_points';
+	import { expand_sheets } from '$lib/api/dto';
 	import type { PageData } from './$types';
 	import {
 		map_settings,
@@ -112,16 +107,7 @@
 		const p = data.prefill;
 		if (!p) return;
 		const extra = p.extra_sheets ?? [];
-		// Each sheet over sheet 1; the course is shared, a sheet restyles points by index
-		const confs: Conf[] = [
-			p,
-			...extra.map((o) => ({
-				...p,
-				...o,
-				control_points: points_merge(p.control_points, o.control_points),
-				cp_range: o.cp_range
-			}))
-		];
+		const confs = expand_sheets(p);
 		title_edited = true; // Moving the centre must not replace the titles with a suggestion
 		import_cps(p.control_points); // Gives the points their ids
 		const ids = get(control_points).map((cp) => cp.id);

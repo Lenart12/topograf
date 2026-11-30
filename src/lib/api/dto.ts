@@ -13,7 +13,7 @@ export type ControlPointOptions = {
   // name of the control point (or undefined for automatic point names "START"->"KT1"->"KT2"->"CILJ")
   name: string | undefined;
   // type
-  kind: 'circle' | 'triangle' | 'directed_triangle' | 'finish' | 'dot' | 'skip' | 'point';
+  kind: (typeof CP_KINDS)[number];
   // color
   color: string;
   // line color
@@ -89,9 +89,32 @@ export const SHEET_KEYS = [
 // Present in a sheet's JSON when the sheet has its own, the files follow under extra_sheets.<i>.<key>
 export const SHEET_FILE_KEYS = ['slikal', 'slikad', 'reambulation_layers'] as const;
 export const CP_STYLE_KEYS = ['cp_size', 'cp_name_shadow', 'cp_center_dot', 'cp_line_start_offset', 'cp_font'] as const;
-// A point's look, by its index in control_points.cps; its position is the same on every sheet
 export const MAX_CP_NAME = 30;
+export const CP_KINDS = ['circle', 'triangle', 'directed_triangle', 'finish', 'dot', 'skip', 'point'] as const;
+// A point's look, by its index in control_points.cps; its position is the same on every sheet
 export const POINT_STYLE_KEYS = ['name', 'kind', 'color', 'color_line', 'connect_next'] as const;
+
+// What a sheet changes of sheet 1's points: the style keys, and the point keys by point index
+export type PointsDiff = Partial<Pick<ControlPointsConfig, (typeof CP_STYLE_KEYS)[number]>> & {
+  cps?: Record<number, Partial<ControlPointOptions>>;
+};
+export function points_merge<T extends { cps: ControlPointOptions[] }>(a: T, d: PointsDiff = {}): T {
+  return { ...a, ...d, cps: a.cps.map((p, i) => ({ ...p, ...d.cps?.[i] })) };
+}
+
+// Every sheet in full, like create_map/dto.py sheets(): sheet 1, then each later sheet's changes over it. A sheet's
+// points are sheet 1's restyled by index, its point range is its own
+export function expand_sheets<T extends { control_points?: { cps: ControlPointOptions[] }; cp_range?: [number, number]; extra_sheets?: object[] }>(conf: T): T[] {
+  return [conf, ...(conf.extra_sheets ?? []).map((o) => {
+    const d = o as Partial<T> & { control_points?: PointsDiff };
+    return {
+      ...conf,
+      ...d,
+      control_points: conf.control_points && points_merge(conf.control_points, d.control_points),
+      cp_range: d.cp_range
+    };
+  })];
+}
 
 function FormatMapBaseRequest(c: CreateMapBaseRequest) {
   const fd = new FormData();

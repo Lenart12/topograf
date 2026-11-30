@@ -3,6 +3,7 @@ import type { Stats } from 'node:fs';
 import pLimit from 'p-limit';
 import { TEMP_FOLDER } from '$env/static/private';
 import type { AdminMapEntry, AdminSheet } from '$lib/types';
+import { expand_sheets } from '$lib/api/dto';
 
 // Each job updates its own entry (update_index); a full rebuild every night, after the cache pruning
 // (hooks.server.ts), catches what jobs don't report, like pruned PDFs and the cache folder sizes. A cold full scan of ~5000 map folders
@@ -46,9 +47,7 @@ const created = (st: Stats) => st.birthtimeMs || st.mtimeMs; // sshfs has no bir
 function from_request(r: any) {
   const cp = typeof r.control_points === 'string' ? JSON.parse(r.control_points) : r.control_points;
   const extra = typeof r.extra_sheets === 'string' ? JSON.parse(r.extra_sheets) : r.extra_sheets;
-  // A later sheet keeps only what it changes, every sheet draws all points unless it has its own cp_range
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const all = [r, ...(Array.isArray(extra) ? extra : []).map((o: any) => ({ ...r, cp_range: undefined, ...o }))];
+  const all = expand_sheets({ ...r, control_points: cp, extra_sheets: Array.isArray(extra) ? extra : [] });
   const sheets: AdminSheet[] = all.map((s) => ({
     bbox: s.map_w === undefined ? undefined : [num(s.map_w), num(s.map_s), num(s.map_e), num(s.map_n)],
     raster: s.raster_type ?? '',
