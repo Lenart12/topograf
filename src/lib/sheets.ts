@@ -119,7 +119,13 @@ export function load_sheets(
 			if (j > 0 && o !== NONE) overrides[j][name] = o;
 		});
 	}
-	sheets.set(overrides.map((o, j) => ({ overrides: o, cp_range: cp_ranges[j] })));
+	// A lone sheet draws the whole course, its range can only be changed while there are several
+	sheets.set(
+		overrides.map((o, j) => ({
+			overrides: o,
+			cp_range: cp_ranges.length > 1 ? cp_ranges[j] : undefined
+		}))
+	);
 }
 
 // Every store's value on every sheet
@@ -146,8 +152,7 @@ export function remove_sheet(i: number) {
 	const keep = <T>(l: T[]) => l.filter((_, j) => j !== i);
 	load_sheets(
 		Object.fromEntries(Object.entries(values).map(([k, v]) => [k, keep(v)])),
-		// A lone sheet draws the whole course, its range can only be changed while there are several
-		ss.length === 2 ? [undefined] : keep(ss.map((s) => s.cp_range))
+		keep(ss.map((s) => s.cp_range))
 	);
 }
 
