@@ -19,15 +19,10 @@
 	import { reambulation_placed } from '$lib/reambulation';
 
 	let progress_id: string;
-	let download: { url: string; name: string } | undefined;
+	// made_for: the area and settings, a move only marks the download as made for another area
+	let download: { url: string; name: string; made_for: string } | undefined;
 	let get_reambulation_layers_promise: Promise<string> | undefined;
-	// A finished download belongs to the area and settings it was made for
-	let made_for = '';
-	$: if (made_for && JSON.stringify($base_request) !== made_for) {
-		made_for = '';
-		set_download(undefined);
-		get_reambulation_layers_promise = undefined;
-	}
+	$: download_elsewhere = download && download.made_for !== JSON.stringify($base_request);
 	function set_download(d: typeof download) {
 		if (download) URL.revokeObjectURL(download.url);
 		download = d;
@@ -66,7 +61,6 @@
 
 	function get_reambulation_layers() {
 		const req = $base_request;
-		const key = (made_for = JSON.stringify(req));
 		const fd = FormatMapReambulationRequest(req);
 
 		get_reambulation_layers_promise = (async () => {
@@ -85,10 +79,10 @@
 			if (!response.ok) throw new Error(await response.text());
 
 			const zip_blob = new Blob([await response.blob()], { type: 'application/zip' });
-			if (made_for !== key) return ''; // The area changed while the layers were made
 			set_download({
 				url: URL.createObjectURL(zip_blob),
-				name: `reambulacija.${req.map_w}_${req.map_s}_${req.map_e}_${req.map_n}.zip`
+				name: `reambulacija.${req.map_w}_${req.map_s}_${req.map_e}_${req.map_n}.zip`,
+				made_for: JSON.stringify(req)
 			});
 			return 'Reambulacijski sloji so bili uspešno ustvarjeni.';
 		})();
@@ -129,6 +123,15 @@
 							>
 						{/if}
 					</div>
+					{#if download_elsewhere}
+						<div class="variant-soft-warning p-4 rounded-container-token">
+							<p>
+								<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+								Sloji za prenos so bili ustvarjeni za prejšnje območje ali nastavitve karte. Za trenutno
+								območje ustvari nove.
+							</p>
+						</div>
+					{/if}
 					{#if get_reambulation_layers_promise}
 						{#await get_reambulation_layers_promise}
 							<div class="flex justify-center">
