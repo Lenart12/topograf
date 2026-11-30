@@ -243,8 +243,9 @@
 					[r.map_n, r.map_w],
 					[r.map_s, r.map_e]
 				]);
+			// zIndex 0 instead of Leaflet's 1, so the reambulation layers added after it in the pane draw on top
 			reqs.forEach((r, i) =>
-				L.imageOverlay(urls[i], sheet_bounds(r), { pane: `sheet${i}` }).addTo(map)
+				L.imageOverlay(urls[i], sheet_bounds(r), { pane: `sheet${i}`, zIndex: 0 }).addTo(map)
 			);
 			release(shown_urls);
 			shown_urls = urls;
