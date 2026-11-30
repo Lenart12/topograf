@@ -1,16 +1,7 @@
-
 export interface ProgressProcess {
   progress?: number
   message?: string
   error?: string
-}
-
-interface WaitingPromise {
-  resolve: (value: ProgressProcess | PromiseLike<ProgressProcess>) => void
-  reject: (reason?: any) => void
-  timeout: NodeJS.Timeout
-  finish_deadline?: number
-  finish_timeout?: NodeJS.Timeout
 }
 
 export class ProgressError extends Error {
@@ -20,48 +11,39 @@ export class ProgressError extends Error {
   }
 }
 
-const use_pt_debug = false
-const pt_dbg = use_pt_debug ? console.log : () => { }
-const pt_err = use_pt_debug ? console.error : () => { }
+// Sent while nothing changes (e.g. waiting in the queue), so proxies don't close an idle stream
+const KEEPALIVE_MS = 15000
+
+type Listener = (run: ProgressProcess | undefined) => void
 
 export class ProgressTracker {
   private _runs: Map<string, ProgressProcess> = new Map()
-  // Every poll of a run waits on its own, so a poll the client abandoned never blocks the next one
-  private _waiting: Map<string, Set<WaitingPromise>> = new Map()
+  // Open progress streams by the id they follow, told each change and undefined when the run ends
+  private _listeners: Map<string, Set<Listener>> = new Map()
   // Progress ids the client picked, each following the run of a request id while that request is answered
   private _aliases: Map<string, string> = new Map()
-
-  public static E_WAIT_TIMEOUT = 'Timeout waiting for progress'
-  public static E_MISSING_RUN = 'Missing progress run'
 
   public addRun(id: string): [(progress: number) => void, (message: string) => void, (error: string) => void] {
     const run = { progress: undefined, message: undefined, error: undefined } as ProgressProcess
     this._runs.set(id, run)
-
+    const set = (change: ProgressProcess) => {
+      Object.assign(run, change)
+      this._tell(id, run)
+    }
     // Returns setters for progress, message and error
-    pt_dbg(`Run[${id}]: start`)
-    return [
-      (progress: number) => {
-        pt_dbg(`Progress[${id}]: ${progress}`)
-        run.progress = progress
-        this._finish_wait_all(id)
-      },
-      (message: string) => {
-        pt_dbg(`Message[${id}]: ${message}`)
-        run.message = message
-        this._finish_wait_all(id)
-      },
-      (error: string) => {
-        pt_err(`Error[${id}]: ${error}`)
-        run.error = error
-        this._finish_wait_all(id)
-      }
-    ]
+    return [(progress) => set({ progress }), (message) => set({ message }), (error) => set({ error })]
+  }
+
+  public finishRun(id: string) {
+    if (!this._runs.has(id)) return
+    this._tell(id, undefined)
+    this._runs.delete(id)
   }
 
   public alias(token: string, id: string) {
     this._aliases.set(token, id)
-    if (this.hasRun(id)) this._waiting.get(token)?.forEach((w) => this._finish_wait(w, token))
+    const run = this._runs.get(id)
+    if (run) this._listeners.get(token)?.forEach((l) => l(run))
   }
 
   public unalias(token: string) {
@@ -69,126 +51,53 @@ export class ProgressTracker {
   }
 
   // A run id wins over an alias, so a client can't pick another request's id as its own progress id
-  private _run_id(key: string) {
-    return this._runs.has(key) ? key : this._aliases.get(key) ?? key
+  private _run(key: string) {
+    return this._runs.get(key) ?? this._runs.get(this._aliases.get(key) ?? '')
   }
 
-  // The run's id and the progress ids following it, the keys its polls wait under
+  // The run's id and the progress ids following it
   private _keys(id: string) {
     return [id, ...[...this._aliases].filter(([, v]) => v === id).map(([k]) => k)]
   }
 
-  public hasRun(id: string) {
-    return this._runs.has(this._run_id(id))
+  private _tell(id: string, run: ProgressProcess | undefined) {
+    for (const key of this._keys(id)) this._listeners.get(key)?.forEach((l) => l(run))
   }
 
-  public getRun(id: string) {
-    return this._runs.get(this._run_id(id))
-  }
-
-  public finishRun(id: string) {
-    if (!this._runs.has(id)) return
-    pt_dbg(`Run[${id}]: finish`)
-
-    const run = this._runs.get(id)!
-    for (const key of this._keys(id)) this._waiting.get(key)?.forEach((w) => w.resolve(run))
-    this._runs.delete(id)
-  }
-
-  private _wait_counter = 0
-  public wait(id: string, current?: ProgressProcess): Promise<ProgressProcess> {
-    const this_wait = this._wait_counter++
-    let immediate_finish = current === undefined && this.hasRun(id)
-
-    if (current !== undefined && !this.hasRun(id)) {
-      pt_err(`Waiting[${id}-${this_wait}]: missing run`)
-      return new Promise((_, reject) => {
-        reject(new Error(ProgressTracker.E_MISSING_RUN))
-      })
-    }
-
-    pt_dbg(`Waiting[${id}-${this_wait}]: start`)
-    return new Promise((resolve, reject) => {
-      const waiting_promise = {} as WaitingPromise
-      const cleanup = () => {
-        pt_dbg(`Waiting[${id}-${this_wait}]: cleanup`)
-        clearTimeout(waiting_promise.finish_timeout)
-        clearTimeout(waiting_promise.timeout)
-        const waiting = this._waiting.get(id)
-        waiting?.delete(waiting_promise)
-        if (waiting?.size === 0) this._waiting.delete(id)
-      }
-      waiting_promise.resolve = (value) => {
-        pt_dbg(`Waiting[${id}-${this_wait}]: resolve`)
-        resolve(value)
-        cleanup()
-      }
-      waiting_promise.reject = (reason) => {
-        pt_err(`Waiting[${id}-${this_wait}]: reject`, reason)
-        reject(reason)
-        cleanup()
-      }
-      waiting_promise.timeout = setTimeout(() => {
-        pt_err(`Waiting[${id}-${this_wait}]: timeout`)
-        // No change, or no run yet (its request is still uploading or queued): the client asks again
-        waiting_promise.reject(new Error(ProgressTracker.E_WAIT_TIMEOUT))
-      }, 30000)
-      if (!this._waiting.has(id)) this._waiting.set(id, new Set())
-      this._waiting.get(id)!.add(waiting_promise)
-      if (immediate_finish) {
-        pt_dbg(`Waiting[${id}-${this_wait}]: immediate finish`)
-        this._finish_wait(waiting_promise, id)
-      }
+  // Server-sent events for the run of key: its state now and at each change, then 'end' when it finishes
+  public stream(key: string) {
+    const encoder = new TextEncoder()
+    let stop = () => { }
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        const send = (text: string) => controller.enqueue(encoder.encode(text))
+        const listener: Listener = (run) => {
+          if (run) return send(`data: ${JSON.stringify(run)}\n\n`)
+          send('event: end\ndata:\n\n')
+          stop()
+          controller.close()
+        }
+        // Written at once, so a proxy passes the headers on and the client's EventSource opens before any progress
+        send(': open\n\n')
+        const keepalive = setInterval(() => send(': keepalive\n\n'), KEEPALIVE_MS)
+        if (!this._listeners.has(key)) this._listeners.set(key, new Set())
+        this._listeners.get(key)!.add(listener)
+        stop = () => {
+          clearInterval(keepalive)
+          const listeners = this._listeners.get(key)
+          listeners?.delete(listener)
+          if (listeners?.size === 0) this._listeners.delete(key)
+        }
+        const run = this._run(key)
+        if (run) listener(run)
+      },
+      cancel: () => stop()
     })
-  }
-
-  private _finish_wait_all(id: string) {
-    for (const key of this._keys(id)) this._waiting.get(key)?.forEach((w) => this._finish_wait(w, key))
-  }
-
-  private _finish_wait(waiting_promise: WaitingPromise, id: string) {
-    if (!waiting_promise.finish_deadline) {
-      waiting_promise.finish_deadline = Date.now() + 100
-    }
-
-    if (Date.now() < waiting_promise.finish_deadline || !waiting_promise.finish_timeout) {
-      clearTimeout(waiting_promise.finish_timeout)
-      pt_dbg(`Waiting[${id}]: finish attempt`)
-      waiting_promise.finish_timeout = setTimeout(() => {
-        pt_dbg(`Waiting[${id}]: finish`)
-        waiting_promise.resolve(this.getRun(id)!)
-      }, 50)
-    } else {
-      pt_dbg(`Waiting[${id}]: finish deadline`)
-    }
-  }
-
-  public async handleProgressUpdateRequest(map_id: string, body: string) {
-    let current_progress: ProgressProcess | undefined;
-    try {
-      if (body.length !== 0) {
-        current_progress = JSON.parse(body) as ProgressProcess;
-      }
-    } catch (error) {
-      console.log('Progress with bad format:', error);
-    }
-
-    try {
-      const new_progress = await this.wait(map_id, current_progress);
-      return new Response(JSON.stringify(new_progress), { headers: { 'Content-Type': 'application/json' } });
-    } catch (error) {
-      if (!(error instanceof Error)) {
-        return new Response('Internal error', { status: 500 });
-      }
-
-      if (error.message === ProgressTracker.E_MISSING_RUN) {
-        return new Response(error.message, { status: 404 });
-      } else if (error.message === ProgressTracker.E_WAIT_TIMEOUT) {
-        return new Response(error.message, { status: 408 });
-      } else {
-        return new Response(`${error}`, { status: 400 });
-      }
-    }
+    // Caddy's reverse_proxy flushes each event of exactly text/event-stream (no charset), and no-transform keeps its
+    // encode from compressing the stream, which would hold events back
+    return new Response(body, {
+      headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform' }
+    })
   }
 }
 

@@ -1,5 +1,5 @@
 import { MapReambulationProgress } from '$lib/api/progress_tracker';
 
-export async function POST(event) {
-  return await MapReambulationProgress.handleProgressUpdateRequest(event.params.map_id, await event.request.text());
+export function GET(event) {
+  return MapReambulationProgress.stream(event.params.map_id);
 }

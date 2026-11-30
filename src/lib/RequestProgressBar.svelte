@@ -9,44 +9,24 @@
 	let progress: number | undefined = undefined;
 	let message = 'Priprava obdelave';
 
-	// One loop at a time: a new id or leaving the page stops the old one
-	let controller: AbortController | undefined;
+	// One stream at a time: a new id or leaving the page closes the old one
+	let source: EventSource | undefined;
 
-	async function monitor_progress(progress_id: string) {
-		controller?.abort();
-		if (!progress_id) {
-			return;
-		}
-		const { signal } = (controller = new AbortController());
-		let current_progress: ProgressProcess | undefined;
-		const progress_url = `/api/${request_type}/${progress_id}/progress`;
-		for (;;) {
-			const progress_request = await fetch(progress_url, {
-				body: current_progress && JSON.stringify(current_progress),
-				method: 'POST',
-				signal,
-				headers: {
-					'Content-Type': 'application/json'
-				}
-			}).catch(() => undefined);
-			if (!progress_request) break; // Aborted or offline
-			// 408: no change within the long-poll window (e.g. waiting in the queue), just ask again
-			if (progress_request.status === 408) continue;
-			if (!progress_request.ok) {
-				message = 'Napredka ni mogoče prikazati, obdelava teče naprej';
-				break;
-			}
-			current_progress = (await progress_request.json()) as ProgressProcess;
-			if ((current_progress.progress ?? 0) >= 100) {
-				break;
-			}
-			progress = current_progress.progress;
-			message = current_progress.error ?? current_progress.message ?? message;
-		}
+	function monitor_progress(progress_id: string) {
+		source?.close();
+		if (!progress_id) return;
+		const stream = (source = new EventSource(`/api/${request_type}/${progress_id}/progress`));
+		stream.onmessage = (e) => {
+			const run = JSON.parse(e.data) as ProgressProcess;
+			progress = run.progress;
+			message = run.error ?? run.message ?? message;
+		};
+		// Closed by us, else EventSource would reconnect to the finished run
+		stream.addEventListener('end', () => stream.close());
 	}
 
 	$: monitor_progress(progress_id);
-	onDestroy(() => controller?.abort());
+	onDestroy(() => source?.close());
 </script>
 
 <div class="flex flex-col items-center gap-4">
