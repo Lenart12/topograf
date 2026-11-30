@@ -1,12 +1,12 @@
 
-export interface ProgressProccess {
+export interface ProgressProcess {
   progress?: number
   message?: string
   error?: string
 }
 
 interface WaitingPromise {
-  resolve: (value: ProgressProccess | PromiseLike<ProgressProccess>) => void
+  resolve: (value: ProgressProcess | PromiseLike<ProgressProcess>) => void
   reject: (reason?: any) => void
   timeout: NodeJS.Timeout
   finish_deadline?: number
@@ -25,7 +25,7 @@ const pt_dbg = use_pt_debug ? console.log : () => { }
 const pt_err = use_pt_debug ? console.error : () => { }
 
 export class ProgressTracker {
-  private _runs: Map<string, ProgressProccess> = new Map()
+  private _runs: Map<string, ProgressProcess> = new Map()
   // Every poll of a run waits on its own, so a poll the client abandoned never blocks the next one
   private _waiting: Map<string, Set<WaitingPromise>> = new Map()
 
@@ -33,7 +33,7 @@ export class ProgressTracker {
   public static E_MISSING_RUN = 'Missing progress run'
 
   public addRun(id: string): [(progress: number) => void, (message: string) => void, (error: string) => void] {
-    const run = { progress: undefined, message: undefined, error: undefined } as ProgressProccess
+    const run = { progress: undefined, message: undefined, error: undefined } as ProgressProcess
     this._runs.set(id, run)
 
     // Returns setters for progress, message and error
@@ -75,7 +75,7 @@ export class ProgressTracker {
   }
 
   private _wait_counter = 0
-  public wait(id: string, current?: ProgressProccess): Promise<ProgressProccess> {
+  public wait(id: string, current?: ProgressProcess): Promise<ProgressProcess> {
     const this_wait = this._wait_counter++
     let immediate_finish = current === undefined && this.hasRun(id)
 
@@ -143,10 +143,10 @@ export class ProgressTracker {
   }
 
   public async handleProgressUpdateRequest(map_id: string, body: string) {
-    let current_progress: ProgressProccess | undefined;
+    let current_progress: ProgressProcess | undefined;
     try {
       if (body.length !== 0) {
-        current_progress = JSON.parse(body) as ProgressProccess;
+        current_progress = JSON.parse(body) as ProgressProcess;
       }
     } catch (error) {
       console.log('Progress with bad format:', error);

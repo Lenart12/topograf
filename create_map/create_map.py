@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pygeomag import GeoMag
 import common
 import dto
-from common import logger, TARGET_DPI, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_TITLE_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
+from common import logger, TARGET_DPI, PX_PER_M, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_TITLE_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
 from control_points import draw_control_points
 from cp_report import create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
@@ -43,7 +43,7 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     """
     pt.step(0)
     # Convert from meters to pixels
-    target_pxpm = TARGET_DPI / 0.0254
+    target_pxpm = PX_PER_M
     real_to_map_tr = rasterio.transform.AffineTransformer(
         rasterio.transform.from_bounds(
             0, map_size_m[1],
@@ -220,7 +220,7 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
         if epsg != 'Brez':
             border_margins = [px*1.1 for px in grid_font.getbbox('⁸88')][2:]
         else:
-            border_margins = [0.002 * TARGET_DPI / 0.0254] * 2
+            border_margins = [0.002 * PX_PER_M] * 2
         wgs_border = (grid_border[0] - border_margins[0], grid_border[1] - border_margins[1], grid_border[2] + border_margins[0], grid_border[3] + border_margins[1])
         map_draw.rectangle(wgs_border, outline='black', width=2)
 
@@ -431,7 +431,7 @@ def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, t
     x1, y1 = real_to_map_tr.colrow(bbox[2], bbox[3])
     gap = 30
     if two_rows:
-        y1 = y0 + TWO_ROW_FOOTER_TITLE_M * TARGET_DPI / 0.0254
+        y1 = y0 + TWO_ROW_FOOTER_TITLE_M * PX_PER_M
         title_max_w = x1 - x0
     else:
         left_w = scale_p1[0] - scale_p0[0] + 10 + max(map_info_font.getlength(t) for t in info)
@@ -469,7 +469,7 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
     map_draw = ImageDraw.Draw(map_img)
     scale_font = ImageFont.truetype('timesi.ttf', 24)
     info_font = ImageFont.truetype('timesi.ttf', 28)
-    px = lambda m: round(m * TARGET_DPI / 0.0254)
+    px = lambda m: round(m * PX_PER_M)
     pad, gap, inset = px(0.0015), px(0.004), px(0.003)
     ascent, descent = info_font.getmetrics()
     line_h = ascent + descent
@@ -583,8 +583,8 @@ def draw_preview_grid(grid_img, bounds, epsg, pt: ProgressTracker = NoProgress):
 
 def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas_mix, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
     target_size = (
-        int(preview_width_m * TARGET_DPI / 0.0254),
-        int(preview_height_m * TARGET_DPI / 0.0254)
+        int(preview_width_m * PX_PER_M),
+        int(preview_height_m * PX_PER_M)
     )
     pt.msg('Pridobivanje podatkov')
     if raster_source != '':
@@ -622,7 +622,7 @@ def draw_mag_north(grid_img, grid_angle):
     2 px wide. Anti-aliased by each row's coverage of the pixels the line crosses, exact enough for nearly vertical lines."""
     angle = math.radians(grid_angle)
     w, h = grid_img.size
-    spacing = 0.03 * TARGET_DPI / 0.0254 / math.cos(angle) # Along a row
+    spacing = 0.03 * PX_PER_M / math.cos(angle) # Along a row
     half = 1 / math.cos(angle) # Half the width along a row
     rows = np.arange(h)
     shift = (h / 2 - rows - 0.5) * math.tan(angle) # Image y points down, the lines lean right going up

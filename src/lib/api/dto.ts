@@ -149,7 +149,6 @@ export function FormatMapPreviewRequest(c: CreateMapPreviewRequest) {
 
 export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
   const fd = FormatMapBaseRequest(c);
-  // Removed debug statement to avoid accidental output in production
   fd.append('target_scale', String(c.target_scale));
   fd.append('edge_wgs84', String(c.edge_wgs84));
   fd.append('layout', c.layout);

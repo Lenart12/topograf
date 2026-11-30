@@ -15,6 +15,7 @@ UPLOAD_IMAGE_FORMATS = ['PNG', 'JPEG', 'WEBP']
 Image.MAX_IMAGE_PIXELS = 50_000_000
 
 TARGET_DPI = 317.5 # Native print resolution of DTK50 (4 m per pixel at 1:50 000)
+PX_PER_M = TARGET_DPI / 0.0254 # Pixels per metre of paper
 SITE_HOST = 'topograf.scuke.si'
 SITE_URL = f'https://{SITE_HOST}'
 PDF_AUTHOR = f'Topograf - {SITE_HOST}'

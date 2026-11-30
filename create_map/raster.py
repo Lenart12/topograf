@@ -134,12 +134,12 @@ def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds
                 return mosaic
     except requests.HTTPError as e:
         if '404' in str(e):
-            raise ProgressError(f'Rasterski strežnik ne more pokriti željenega območja') from e
+            raise ProgressError('Rasterski strežnik ne more pokriti željenega območja') from e
         
         logger.error(f'Raster tile request failed. - ({e})')
         raise ProgressError('Napaka pri pridobivanju podatkov iz strežnika') from e
     except Exception as e:
-        raise ProgressError(f'Napaka pri pridobivanju podatkov iz strežnika') from e
+        raise ProgressError('Napaka pri pridobivanju podatkov iz strežnika') from e
 
 # GURS WMTS layers, all on the EPSG:3794_BDOF5 tile matrix set (from the service's GetCapabilities)
 GURS_LAYERS = {
@@ -427,21 +427,21 @@ def get_transform_for_image(filename: str, world_file: Optional[str], width: int
     elif world_file is not None:
         try:
             with open(world_file, 'r') as f:
-                paramters = []
+                parameters = []
                 for _ in range(6):
                     p = f.readline()
                     if p == '':
                         break
-                    paramters.append(float(p.strip()))
+                    parameters.append(float(p.strip()))
 
-                if len(paramters) != 6:
+                if len(parameters) != 6:
                     raise ProgressError(f'Neveljavna oblika stranske datoteke za sloj "{layer_name}"')
                 
-                A, D, B, E, C, F = paramters
+                A, D, B, E, C, F = parameters
                 # World file C, F is the top-left pixel center, rasterio expects its corner
                 return rasterio.transform.Affine(A, B, C, D, E, F) * rasterio.transform.Affine.translation(-0.5, -0.5)
-        except ProgressError as e:
-            raise e           
+        except ProgressError:
+            raise
         except Exception as e:
             raise ProgressError(f'Napaka pri branju stranske datotek za sloj "{layer_name}"') from e
     else:

@@ -2,7 +2,7 @@ import math
 import shapely
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 import dto
-from common import logger, TARGET_DPI
+from common import logger, PX_PER_M
 from progress import ProgressTracker, NoProgress, ProgressError
 
 def cp_name(i, cp: dto.ControlPointOptions, cp_count):
@@ -10,7 +10,7 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
       return cp.name
   if i == 0:
       return 'START'
-  if cp.kind == dto.ControlPointKind.FINISH or (i == cp_count - 1 and cp.connect_next == False):
+  if cp.kind == dto.ControlPointKind.FINISH or (i == cp_count - 1 and not cp.connect_next):
       return 'FINISH'
           
   return f'KT{i}'
@@ -48,7 +48,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     cp_font = ImageFont.truetype(font_file, font_px * map_supersample) # For label placement, in supersampled px
     name_font = ImageFont.truetype(font_file, font_px)
 
-    m_to_px = lambda m: m * TARGET_DPI / 0.0254 * map_supersample
+    m_to_px = lambda m: m * PX_PER_M * map_supersample
 
     # ISOM 2017-2 course symbols, sizes to the centre of the line: 0.35 mm lines, 5 mm control circle,
     # 6 mm start triangle side and 4 / 6 mm finish circles, scaled with the chosen control circle radius
