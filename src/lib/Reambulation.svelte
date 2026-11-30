@@ -24,8 +24,12 @@
 	let made_for = '';
 	$: if (made_for && JSON.stringify($base_request) !== made_for) {
 		made_for = '';
-		download = undefined;
+		set_download(undefined);
 		get_reambulation_layers_promise = undefined;
+	}
+	function set_download(d: typeof download) {
+		if (download) URL.revokeObjectURL(download.url);
+		download = d;
 	}
 
 	const same = (a: number[], b: number[]) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
@@ -61,11 +65,11 @@
 
 	function get_reambulation_layers() {
 		const req = $base_request;
-		made_for = JSON.stringify(req);
+		const key = (made_for = JSON.stringify(req));
 		const fd = FormatMapReambulationRequest(req);
 
 		get_reambulation_layers_promise = (async () => {
-			download = undefined;
+			set_download(undefined);
 			const pf_response = await fetch('/api/map_reambulation?preflight=true', {
 				method: 'POST',
 				body: fd
@@ -80,10 +84,11 @@
 			if (!response.ok) throw new Error(await response.text());
 
 			const zip_blob = new Blob([await response.blob()], { type: 'application/zip' });
-			download = {
+			if (made_for !== key) return ''; // The area changed while the layers were made
+			set_download({
 				url: URL.createObjectURL(zip_blob),
 				name: `reambulacija.${req.map_w}_${req.map_s}_${req.map_e}_${req.map_n}.zip`
-			};
+			});
 			return 'Reambulacijski sloji so bili uspešno ustvarjeni.';
 		})();
 	}

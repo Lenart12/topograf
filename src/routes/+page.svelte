@@ -54,7 +54,7 @@
 			suggested_title = suggested_title.slice(0, 27) + '...';
 		}
 
-		if (title_edited) return;
+		if (title_edited || $active_sheet !== 0) return; // Sheet 1's title, also when another sheet was opened meanwhile
 		$markings = { ...$markings, naslov1: suggested_title, naslov2: 'Karta za orientacijo' };
 	}, 500);
 	// From sheet 1's centre
@@ -109,6 +109,7 @@
 		const extra = p.extra_sheets ?? [];
 		const confs = expand_sheets(p);
 		title_edited = true; // Moving the centre must not replace the titles with a suggestion
+		moved = true; // The edited map's own area, nothing to confirm
 		import_cps(p.control_points); // Gives the points their ids
 		const ids = get(control_points).map((cp) => cp.id);
 
@@ -143,11 +144,15 @@
 		prefill_loaded = true;
 	});
 
+	// Moving the area asks once while there are points, again after a new preview
 	let ask_before_moving: boolean;
 	let preview_correct: boolean = false;
-	$: ask_before_moving = preview_correct && $control_points.length > 0;
+	let moved = false;
+	$: if (preview_correct) moved = false;
+	$: ask_before_moving = $control_points.length > 0 && !moved;
 	let clear_map_preview: () => void;
 	const on_confirmed_move = () => {
+		moved = true;
 		if (clear_map_preview) clear_map_preview();
 	};
 </script>

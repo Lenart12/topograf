@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { AccordionItem, SlideToggle } from '@skeletonlabs/skeleton';
 	import { base_request, map_settings } from '$lib/map_settings';
 	import { active_sheet, add_sheet, MAX_SHEETS, remove_sheet, sheets } from '$lib/sheets';
@@ -38,10 +39,11 @@
 		} else scale_error = 'Merilo mora biti celo število med 1:1000 in 1:100000.';
 	}
 	// 6 decimals are ~10 cm, the full float only clutters the field
-	function set_center(key: 'map_center_n' | 'map_center_e', e: Event) {
+	async function set_center(key: 'map_center_n' | 'map_center_e', e: Event) {
 		const input = e.target as HTMLInputElement;
 		if (Number.isFinite(input.valueAsNumber)) $map_settings[key] = input.valueAsNumber;
-		else input.value = $map_settings[key].toFixed(6);
+		await tick(); // A cancelled move puts the old centre back
+		input.value = $map_settings[key].toFixed(6);
 	}
 
 	// A copy of the active sheet to its east, overlapping it by 1 cm of paper

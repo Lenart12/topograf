@@ -175,6 +175,7 @@
 	$: raise_active($active_sheet);
 
 	onDestroy(() => {
+		release(shown_urls);
 		cp_layers.forEach(remove_cp_layers);
 		cp_layers.clear();
 		// Closing the accordion removes the Leaflet map; the parent must not call into it anymore
@@ -185,6 +186,8 @@
 	let map_preview_progress_id: string;
 	let preview_sheet = ''; // "List k/n" while the preview of several sheets loads
 	let preview_seq = 0;
+	let shown_urls: string[] = []; // The sheet images on the map, released when replaced
+	const release = (urls: string[]) => urls.forEach((u) => URL.revokeObjectURL(u));
 	async function update_raster(src: string) {
 		console.log('update_raster', src);
 		if (preview_correct && previewed_raster === raster_key) {
@@ -197,32 +200,37 @@
 			const reqs = $sheet_requests;
 			const settings = get(map_settings.all);
 			const urls: string[] = [];
-			for (const [i, req] of reqs.entries()) {
-				preview_sheet = reqs.length > 1 ? `List ${i + 1}/${reqs.length}` : '';
-				const fd = FormatMapPreviewRequest({
-					...req,
-					edge_wgs84: settings[i].edge_wgs84,
-					layout: settings[i].layout
-				});
-				const preflight = await fetch('/api/map_preview?preflight=true', {
-					method: 'POST',
-					body: fd
-				});
-				if (!preflight.ok) {
-					throw new Error(await preflight.text());
-				}
-				map_preview_progress_id = await preflight.text();
+			try {
+				for (const [i, req] of reqs.entries()) {
+					preview_sheet = reqs.length > 1 ? `List ${i + 1}/${reqs.length}` : '';
+					const fd = FormatMapPreviewRequest({
+						...req,
+						edge_wgs84: settings[i].edge_wgs84,
+						layout: settings[i].layout
+					});
+					const preflight = await fetch('/api/map_preview?preflight=true', {
+						method: 'POST',
+						body: fd
+					});
+					if (!preflight.ok) {
+						throw new Error(await preflight.text());
+					}
+					map_preview_progress_id = await preflight.text();
 
-				const res = await fetch('/api/map_preview', {
-					method: 'POST',
-					body: fd
-				});
-				if (!res.ok) {
-					throw new Error(await res.text());
+					const res = await fetch('/api/map_preview', {
+						method: 'POST',
+						body: fd
+					});
+					if (!res.ok) {
+						throw new Error(await res.text());
+					}
+					const blob = await res.blob();
+					if (seq !== preview_seq) return release(urls); // A newer preview was requested meanwhile
+					urls.push(URL.createObjectURL(blob));
 				}
-				const blob = await res.blob();
-				if (seq !== preview_seq) return; // A newer preview was requested meanwhile
-				urls.push(URL.createObjectURL(blob));
+			} catch (e) {
+				release(urls);
+				throw e;
 			}
 
 			map.eachLayer(function (layer) {
@@ -237,6 +245,8 @@
 			reqs.forEach((r, i) =>
 				L.imageOverlay(urls[i], sheet_bounds(r), { pane: `sheet${i}` }).addTo(map)
 			);
+			release(shown_urls);
+			shown_urls = urls;
 			// A faint outline over the reambulation layers and under the course, so overlapping sheets show where each
 			// one ends
 			if (reqs.length > 1)

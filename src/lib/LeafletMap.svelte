@@ -18,11 +18,12 @@
 
 	const dispatch = createEventDispatcher();
 
+	let destroyed = false;
+
 	onMount(async () => {
 	  L = await import('leaflet');
-
-	  const GestureHandling = await import('leaflet-gesture-handling');
-	  L.Map.addInitHook('addHandler', 'gestureHandling', GestureHandling.GestureHandling);
+	  await import('leaflet-gesture-handling'); // Adds its handler to every map on import
+	  if (destroyed) return;
 
 	  L.Icon.Default.prototype.options.iconUrl = L_marker_icon;
 	  L.Icon.Default.prototype.options.iconRetinaUrl = L_marker_icon_2x;
@@ -40,6 +41,7 @@
 	});
 
 	onDestroy(() => {
+	  destroyed = true;
 	  if (map) map.remove();
 	});
 </script>

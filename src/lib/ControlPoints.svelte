@@ -30,7 +30,7 @@
 
 	$: cps_outside = $control_points.filter(({ options: { e, n } }) =>
 		$sheet_requests.every((r) => e < r.map_w || e > r.map_e || n < r.map_s || n > r.map_n)
-	).length;
+	);
 
 	// The points the active sheet draws, all by default
 	let range: [number, number];
@@ -232,7 +232,6 @@
 									class="btn btn-sm variant-soft"
 									on:click={() => {
 										$control_points = $control_points.map((cp, i) => {
-											// @ts-expect-error converting from string to Kind
 											cp.options.kind =
 												$cp_settings.default_kind == 'auto'
 													? i == 0
@@ -366,15 +365,16 @@
 						<iconify-icon icon="mdi:info"></iconify-icon> Ni kontrolnih točk
 					</h4>
 					<p class="lead">Dodaj nove kontrolne točke s klikom na zemljevid.</p>
-					{#if cps_outside > 0}
-						<p class="variant-soft-warning p-2 rounded-container-token">
-							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
-							Kontrolne točke izven območja karte: {cps_outside}. Premakni ali odstrani jih.
-						</p>
-					{/if}
 				</div>
 			{:else}
 				<hr class="!border-t-2" />
+			{/if}
+			{#if cps_outside.length > 0}
+				<p class="variant-soft-warning p-2 rounded-container-token">
+					<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
+					Izven območja karte: {cps_outside.map((cp) => get_cp_name(cp, $control_points)).join(', ')}.
+					Premakni območje ali točke.
+				</p>
 			{/if}
 
 			<Accordion regionControl="variant-soft" regionPanel="variant-soft">

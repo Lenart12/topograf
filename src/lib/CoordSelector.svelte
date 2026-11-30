@@ -201,9 +201,17 @@
 		place_marker([map_center_n, map_center_e], false);
 	}
 
-	$: (map_center_e !== _map_center_e || map_center_n !== _map_center_n) &&
-		place_marker &&
-		place_marker([map_center_n, map_center_e]);
+	// A centre set elsewhere (the lat/lon fields, a layer's area, an import): Cancel puts the old one back
+	function move_to_center() {
+		if (!confirm_move()) {
+			map_center_n = _map_center_n;
+			map_center_e = _map_center_e;
+			return;
+		}
+		place_marker([map_center_n, map_center_e], false);
+	}
+	$: if (place_marker !== undefined && (map_center_e !== _map_center_e || map_center_n !== _map_center_n))
+		move_to_center();
 </script>
 
 <main>

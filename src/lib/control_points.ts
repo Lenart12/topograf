@@ -33,7 +33,7 @@ const CP_SETTINGS = {
 	line_start_offset: 0.5, // ISOM asks for a gap between line and circle (mm)
 	font: 'sans' as ControlPointFont,
 	report: false,
-	default_kind: 'auto',
+	default_kind: 'auto' as 'auto' | ControlPointOptions['kind'],
 	default_color: '#a626ff',
 	default_connect: true,
 	default_line_color: '#a626ff'
@@ -72,11 +72,7 @@ export function add_default_cp(e: number, n: number) {
 		e,
 		n,
 		name: undefined,
-		kind: (s.default_kind === 'auto'
-			? first
-				? 'directed_triangle'
-				: 'circle'
-			: s.default_kind) as ControlPointOptions['kind'],
+		kind: s.default_kind === 'auto' ? (first ? 'directed_triangle' : 'circle') : s.default_kind,
 		color: s.default_color,
 		color_line: s.default_line_color,
 		connect_next: s.default_connect
@@ -220,6 +216,7 @@ function centred(s: MapSettings, bounds: ControlPointsFile['bounds']): MapSettin
 // and the rest from the same sheet here, or sheet 1 for a sheet added
 export function import_cps_file(json: ControlPointsFile) {
 	if (!json.sheets?.length) {
+		active_sheet.set(0); // Into sheet 1's settings, the other sheets keep only what they change
 		map_settings.set(centred(get(map_settings), json.bounds));
 		return import_cps(json);
 	}
