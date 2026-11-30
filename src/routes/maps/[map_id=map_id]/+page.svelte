@@ -83,7 +83,7 @@
 			(c.raster_type !== undefined ? raster_names[c.raster_type] : '') +
 				(c.pas_mix && c.raster_type !== 'pas' ? ` + lidar senčenje (PAS) ${c.pas_mix} %` : '')
 		],
-		['Koordinatni sistem', epsg_names[c.epsg] ?? c.epsg],
+		['Koordinatni sistem', c.raster_type === 'dtk25' ? epsg_names['EPSG:3912'] : (epsg_names[c.epsg] ?? c.epsg)],
 		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
 		[
 			'Označbe',

@@ -708,7 +708,7 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
     """One sheet's page: raster, grid, its control points and markings. Returns the image, the map frame in its
     pixels and the reambulation layers kept in inputs_dir"""
     pt.msg('Pridobivanje podatkov')
-    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
+    grid_margin = grid_margin_m(r.edge_wgs84, r.grid_epsg, r.map_size_w_m, r.layout)
     map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
     if r.mag_north:
@@ -717,7 +717,7 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
 
     pt.msg('Risanje mreže')
     skip_grid_lines = r.raster_type == dto.RasterType.DTK25
-    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
+    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.raster_type, r.grid_epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
@@ -725,7 +725,7 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
 
     # After the control points, the markings box covers the course under it
     pt.msg('Risanje oznak')
-    info, source = markings_text(r.epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
+    info, source = markings_text(r.grid_epsg, r.edge_wgs84, r.target_scale, r.raster_type, r.pas_mix, r.dodatno)
     if r.mag_north:
         degrees = f'{abs(declination):.1f}'.replace('.', ',')
         info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
@@ -881,16 +881,16 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     pt.msg('Končano')
 
 def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
-    logger.info(f'Creating map preview. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.epsg}, {r.raster_source})')
+    logger.info(f'Creating map preview. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.grid_epsg}, {r.raster_source})')
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
     
-    grid_margin = grid_margin_m(r.edge_wgs84, r.epsg, r.map_size_w_m, r.layout)
+    grid_margin = grid_margin_m(r.edge_wgs84, r.grid_epsg, r.map_size_w_m, r.layout)
     preview_size_m = (
         r.map_size_w_m - grid_margin[1] - grid_margin[3],
         r.map_size_h_m - grid_margin[0] - grid_margin[2]
     )
 
-    grid_img = get_preview_image(bounds, r.epsg, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
+    grid_img = get_preview_image(bounds, r.grid_epsg, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
 
     output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.jpg')
 
@@ -902,7 +902,7 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
 
 def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProgress):
     pt.step(0)
-    logger.info(f'Creating map reambulation. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.epsg}, {r.raster_source})')
+    logger.info(f'Creating map reambulation. ({r.map_w}, {r.map_s}, {r.map_e}, {r.map_n}, {r.grid_epsg}, {r.raster_source})')
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
 
     pt.msg('Pridobivanje rasterskih podatkov')
@@ -921,10 +921,10 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     pt.step(0.4)
 
     grid_img = None
-    if r.epsg != 'Brez':
+    if r.grid_epsg != 'Brez':
         pt.msg('Risanje mreže')
         grid_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
-        draw_preview_grid(grid_img, bounds, r.epsg, pt.sub(0.4, 0.5))
+        draw_preview_grid(grid_img, bounds, r.grid_epsg, pt.sub(0.4, 0.5))
 
     file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 

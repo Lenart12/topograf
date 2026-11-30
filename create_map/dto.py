@@ -72,10 +72,13 @@ class MapBaseRequest(BaseModel):
     map_size_h_m: float
     output_folder: str = ""
 
+    @property
+    def grid_epsg(self) -> str:
+        """The grid drawn: DTK25 maps always get D48/GK, epsg stays as sent so later sheets inherit the user's choice"""
+        return "EPSG:3912" if self.raster_type == RasterType.DTK25 else self.epsg
+
     @model_validator(mode='after')
     def validate_map_bounds(self) -> 'MapBaseRequest':
-        if self.raster_type == RasterType.DTK25:
-            self.epsg = "EPSG:3912"
         if self.map_w >= self.map_e:
             raise ValueError('map_w >= map_e')
         if self.map_s >= self.map_n:
