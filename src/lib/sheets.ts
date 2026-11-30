@@ -146,7 +146,8 @@ export function remove_sheet(i: number) {
 	const keep = <T>(l: T[]) => l.filter((_, j) => j !== i);
 	load_sheets(
 		Object.fromEntries(Object.entries(values).map(([k, v]) => [k, keep(v)])),
-		keep(ss.map((s) => s.cp_range))
+		// A lone sheet draws the whole course, its range can only be changed while there are several
+		ss.length === 2 ? [undefined] : keep(ss.map((s) => s.cp_range))
 	);
 }
 
