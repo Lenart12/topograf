@@ -38,6 +38,8 @@ export const handleError: HandleServerError = async ({ error, event, status, mes
     if (await notFoundLimiter.check(event)) {
       console.error("Rate limit exceeded for IP:", event.getClientAddress());
     }
+    console.error('404', event.url.pathname);
+    return;
   }
   console.error(error)
 }
