@@ -21,7 +21,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     """Draws the points in cp_range (first, last index), all of them when None. Names count over the whole course.
     A range ending on the last point closes the loop to the first one when the last point connects to the next."""
     cp_size_real = control_point_settings.cp_size
-    control_points = control_point_settings.cps
+    # Copies: the names and positions set while drawing must not reach conf.json
+    control_points = [cp.model_copy() for cp in control_point_settings.cps]
 
     if len(control_points) == 0:
         logger.info('No control points to draw.')
