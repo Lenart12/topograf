@@ -28,7 +28,8 @@ from raster import GURS_WMTS_URL, get_raster_map, mix_pas, reambulate_raster, pr
 
 def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_margin: list[float], raster_type: dto.RasterType, raster_folder: str, reambulation_layers: list[str], zoom_adjust: int, pas_mix: int, inputs_dir: str, pt: ProgressTracker = NoProgress):
     """
-    Returns the map image, the grid image, and the transformers for converting between the map and the world.
+    Returns the map image, the grid image, the transformers for converting between the map and the world, and the
+    grid's top left corner in the map's pixels.
 
     Parameters
     ----------
@@ -83,130 +84,150 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     # Create a transformer for converting between the grid and the world
     grid_to_world_tr = rasterio.transform.AffineTransformer(rasterio.transform.from_bounds(*map_bounds, *grid_img.size))
 
-    # Create a transformer for converting between the map and the world
-    map_sw = grid_to_world_tr.xy(grid_size_px[1] + grid_margin_px[2], -grid_margin_px[3])
-    map_ne = grid_to_world_tr.xy(-grid_margin_px[0], grid_size_px[0] + grid_margin_px[1])
-    map_to_world_tr = rasterio.transform.AffineTransformer(rasterio.transform.from_bounds(*map_sw, *map_ne, *map_img.size))
+    # Create a transformer for converting between the map and the world: the grid's pixel edges extended by the margins
+    w, s, e, n = map_bounds
+    res_x, res_y = (e - w) / grid_size_px[0], (n - s) / grid_size_px[1]
+    map_to_world_tr = rasterio.transform.AffineTransformer(rasterio.transform.from_bounds(
+        w - grid_margin_px[3] * res_x, s - grid_margin_px[2] * res_y,
+        e + grid_margin_px[1] * res_x, n + grid_margin_px[0] * res_y, *map_img.size))
 
     # Add a helper function that swaps returned columns and rows
     def add_colrow_to_transformer(tr):
         tr.colrow = lambda x, y: tr.rowcol(x, y)[::-1]
         return tr
-    
-    map_to_grid_offset = map_to_world_tr.rowcol(*grid_to_world_tr.xy(0,0))[::-1]
-    def map_to_grid(x, y):
-        return (x - map_to_grid_offset[0], y - map_to_grid_offset[1])
-    
+
     logger.info(f'Created map and grid images. ({map_size_px} - {map_bounds})')
-    
+
     pt.step(1)
-    return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), map_to_grid, kept_layers
+    return map_img, grid_img, add_colrow_to_transformer(map_to_world_tr), add_colrow_to_transformer(grid_to_world_tr), add_colrow_to_transformer(real_to_map_tr), (grid_margin_px[3], grid_margin_px[0]), kept_layers
 
 
-def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, epsg, edge_wgs84, map_to_grid, skip_grid_lines, pt: ProgressTracker = NoProgress):
+GRID_FALLBACK_STEPS = (1000, 500, 200, 100, 50, 20, 10) # For maps narrower or lower than the chosen step
+GRID_MASK_RADIUS_PX = 6 # A grid line shows the map darkened instead of black this close to dark map detail
+SUPERSCRIPT = str.maketrans('0123456789', '⁰¹²³⁴⁵⁶⁷⁸⁹')
+
+def grid_lines(bounds, size, epsg, step):
+    """Lines of the epsg grid over an image of size px covering bounds (D96/TM). Returns the step and the eastings
+    and northings, each as its value and its south and north (west and east) ends in pixel edge coordinates. A map
+    narrower or lower than step gets the next finer step that crosses it both ways."""
+    w, s, e, n = bounds
+    to_grid = pyproj.Transformer.from_crs(3794, int(epsg.split(':')[1]), always_xy=True)
+    to_d96 = pyproj.Transformer.from_crs(int(epsg.split(':')[1]), 3794, always_xy=True)
+    corners = [to_grid.transform(x, y) for x in (w, e) for y in (s, n)]
+    lo = [min(c[i] for c in corners) for i in (0, 1)]
+    hi = [max(c[i] for c in corners) for i in (0, 1)]
+
+    def px(x, y):
+        x, y = to_d96.transform(x, y)
+        return (x - w) / (e - w) * size[0], (n - y) / (n - s) * size[1]
+
+    for step in [step, *(f for f in GRID_FALLBACK_STEPS if f < step)]:
+        values = [range(math.ceil(lo[i] / step) * step, math.floor(hi[i] / step) * step + 1, step) for i in (0, 1)]
+        eastings = [(v, px(v, lo[1]), px(v, hi[1])) for v in values[0]]
+        northings = [(v, px(lo[0], v), px(hi[0], v)) for v in values[1]]
+        eastings = [l for l in eastings if 0 < (l[1][0] + l[2][0]) / 2 < size[0]]
+        northings = [l for l in northings if 0 < (l[1][1] + l[2][1]) / 2 < size[1]]
+        if eastings and northings:
+            break
+    return step, eastings, northings
+
+def labelled_lines(lines, px_per_m, min_px):
+    """The lines that get a label: the whole km, every km or every few km so the labels are min_px apart. A map
+    smaller than a km labels every line."""
+    km = [l for l in lines if l[0] % 1000 == 0]
+    every = 1000
+    while every * px_per_m < min_px:
+        every += 1000
+    return [l for l in km if l[0] % every == 0] or km or lines
+
+def grid_label(v, superscript):
+    """km within 100 km (decimals between whole km), the 100 km digit in front in superscript when asked and not 0"""
+    km = f'{v % 100000 / 1000:06.3f}'.rstrip('0').rstrip('.').replace('.', ',')
+    hundred = v // 100000 % 10
+    return (str(hundred).translate(SUPERSCRIPT) if superscript and hundred else '') + km
+
+def grow(a, r):
+    """Boolean image a with every True pixel grown to the (2r + 1) px square around it"""
+    for _ in range(2):
+        b = a.copy()
+        for d in range(1, r + 1):
+            b[d:] |= a[:-d]
+            b[:-d] |= a[d:]
+        a = b.T
+    return a
+
+def grid_line_pixels(size, eastings, northings, raster_km_lines):
+    """The grid lines' pixels, 2 px wide and centred on the line: in each row (column) pixels round(c) - 1 and round(c).
+    raster_km_lines: the whole km lines are printed on the raster and left out."""
+    w, h = size
+    on_line = np.zeros((h, w), bool)
+    rows, cols = np.arange(h), np.arange(w)
+    for v, (c0, r0), (c1, r1) in eastings:
+        if not (raster_km_lines and v % 1000 == 0):
+            c = np.round(c0 + (c1 - c0) * (rows + 0.5 - r0) / (r1 - r0)).astype(int)
+            on_line[rows, np.clip(c - 1, 0, w - 1)] = on_line[rows, np.clip(c, 0, w - 1)] = True
+    for v, (c0, r0), (c1, r1) in northings:
+        if not (raster_km_lines and v % 1000 == 0):
+            r = np.round(r0 + (r1 - r0) * (cols + 0.5 - c0) / (c1 - c0)).astype(int)
+            on_line[np.clip(r - 1, 0, h - 1), cols] = on_line[np.clip(r, 0, h - 1), cols] = True
+    return on_line
+
+def draw_grid_lines(img, on_line):
+    """img with the grid lines black, but the map darkened instead within GRID_MASK_RADIUS_PX of dark detail"""
+    rgb = np.asarray(img.convert('RGB'))
+    near = on_line & grow((rgb < 20).all(axis=2), GRID_MASK_RADIUS_PX)
+    out = rgb.copy()
+    out[on_line] = 0
+    out[near] = np.clip(rgb[near].astype(np.int16) - 90, 0, 255)
+    return Image.fromarray(out)
+
+def grid_labels(eastings, northings, px_per_m, font, label_w):
+    """The labelled eastings and northings as (text, one end, other end), the first and last with the 100 km digit, and
+    the northings' font: beside the map there is room for labels label_w wide, so when a map under a km needs wider
+    ones with decimals, they all shrink to fit"""
+    def line_labels(lines):
+        lines = labelled_lines(lines, px_per_m, label_w + 20)
+        return [(grid_label(v, i in (0, len(lines) - 1)), end0, end1) for i, (v, end0, end1) in enumerate(lines)]
+
+    east, north = line_labels(eastings), line_labels(northings)
+    widest = max(font.getlength(txt) for txt, _, _ in north)
+    return east, north, font if widest <= label_w else font.font_variant(size=int(font.size * label_w / widest))
+
+def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world_tr, real_to_map_tr, epsg, grid_step, edge_wgs84, raster_km_lines, pt: ProgressTracker = NoProgress):
+    """The map raster with its grid lines at grid_xy on the map, its frame and the labels around it. raster_km_lines:
+    the whole km lines are printed on the raster, only their labels are drawn."""
     map_draw = ImageDraw.Draw(map_img)
+    gx, gy = grid_xy
+    gw, gh = grid_img.size
+    grid_font = ImageFont.truetype('timesi.ttf', 48)
+    label_w = grid_font.getlength('⁸88') # The frame beside the map fits labels this wide
+    border_bottom_px = 0
+    labels = [] # Grid labels (xy, text, anchor, font), drawn last with a white outline that parts them from the ticks
     pt.step(0)
-    # Draw grid on the map
-    logger.info('Drawing grid.')
-    map_img.paste(grid_img, real_to_map_tr.colrow(grid_margin[3], grid_margin[0]))
+
+    if epsg != 'Brez':
+        logger.info(f'Drawing coordinate system. - ({epsg})')
+        _, eastings, northings = grid_lines(bounds, grid_img.size, epsg, grid_step)
+        grid_img = draw_grid_lines(grid_img, grid_line_pixels(grid_img.size, eastings, northings, raster_km_lines))
     pt.step(0.3)
 
-    # Draw grid border
-    logger.info('Drawing grid border.')
-    border0 = map_to_world_tr.colrow(*grid_to_world_tr.xy(-1, -1))
-    grid_border = (border0[0], border0[1], border0[0] + grid_img.size[0] + 1, border0[1] + grid_img.size[1] + 1)
+    logger.info('Drawing grid.')
+    map_img.paste(grid_img, grid_xy)
+    # The 2 px frame just outside the raster, which is all map: the area the GeoPDF georeferences
+    grid_border = (gx - 2, gy - 2, gx + gw + 1, gy + gh + 1)
     map_draw.rectangle(grid_border, outline='black', width=2)
     pt.step(0.4)
 
-    grid_font = ImageFont.truetype('timesi.ttf', 48)
-    border_bottom_px = 0
-
-    # Draw coordinate system
     if epsg != 'Brez':
-        cs_from = pyproj.CRS.from_epsg(3794)
-        cs_to = pyproj.CRS.from_epsg(int(epsg.split(':')[1]))
-        cs_from_to_tr = pyproj.Transformer.from_crs(cs_from, cs_to)
-        cs_to_from_tr = pyproj.Transformer.from_crs(cs_to, cs_from)
-
-        logger.info(f'Drawing coordinate system. - ({cs_to.name})')
-
-        if not cs_to.is_projected:
-            raise ProgressError('Želeni koordinatni sistem mora biti projeciran.')
-
-        # A grid line is black, but darkens the map instead where dark detail is near: within 2 px across the line
-        # and 10 px along it
-        grid_rgb = np.asarray(grid_img.convert('RGB'))
-        dark = (grid_rgb < 20).all(axis=2)
-        darker = np.clip(grid_rgb.astype(np.int16) - 90, 0, 255).astype(np.uint8)
-
-        def line_colors(dark, darker, c, g0, g1):
-            """Colours of a line down column c of the grid, rows g0..g1 (a horizontal line uses the transposed grid)"""
-            band = dark[:, max(c - 2, 0):c + 3].any(axis=1)
-            dark_count = np.concatenate([[0], np.cumsum(band)])
-            g = np.arange(g0, g1)
-            near = dark_count[np.clip(g + 10, 0, len(band))] - dark_count[np.clip(g - 10, 0, len(band))] > 0
-            colors = np.zeros((len(g), 3), np.uint8)
-            colors[near] = darker[np.clip(g[near], 0, len(band) - 1), c]
-            return colors
-
-        def draw_grid_line(x0, y0, x1, y1, line_dir):
-            x0, y0, x1, y1 = int(x0), int(y0), int(x1), int(y1)
-            gx0, gy0 = map_to_grid(x0, y0)
-            gx1, gy1 = map_to_grid(x1, y1)
-            if line_dir == 'x':
-                assert(abs(gx0 - gx1) <= 1)
-                if max(gx0, gx1) >= grid_img.size[0] or min(gx0, gx1) < 0:
-                    return # skip line if it is outside the grid
-                colors = line_colors(dark, darker, gx0, gy0, gy0 + y1 - y0)
-                map_img.paste(Image.fromarray(np.stack([colors] * 2, axis=1)), (x0, y0)) # 2 px wide
-            elif line_dir == 'y':
-                assert(abs(gy0 - gy1) <= 1)
-                if max(gy0, gy1) >= grid_img.size[1] or min(gy0, gy1) < 0:
-                    return # skip line if it is outside the grid
-                colors = line_colors(dark.T, darker.transpose(1, 0, 2), gy0, gx0, gx0 + x1 - x0)
-                map_img.paste(Image.fromarray(np.stack([colors] * 2)), (x0, y0))
-
-        superscript_map = {
-            "0": "", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"}
-
-        grid_edge_ws = grid_to_world_tr.xy(grid_img.size[1], 0)
-        grid_edge_en = grid_to_world_tr.xy(0, grid_img.size[0])
-
-        # Convert to target coordinate system
-        grid_edge_ws = cs_from_to_tr.transform(grid_edge_ws[0], grid_edge_ws[1])
-        grid_edge_en = cs_from_to_tr.transform(grid_edge_en[0], grid_edge_en[1])
-
-        grid_edge_ws_grid = (math.ceil(grid_edge_ws[0] / 1000) * 1000, math.ceil(grid_edge_ws[1] / 1000) * 1000)
-        grid_edge_en_grid = (math.floor(grid_edge_en[0] / 1000 + 1) * 1000, math.floor(grid_edge_en[1] / 1000 + 1) * 1000)
-
+        east, north, north_font = grid_labels(eastings, northings, gw / (bounds[2] - bounds[0]), grid_font, label_w)
+        for txt, (cs, _), (cn, _) in east:
+            labels.append(((gx + round(cs), gy + gh + 5), txt, 'mt', grid_font))
+            labels.append(((gx + round(cn), gy - 5), txt, 'ms', grid_font))
         pt.step(0.5)
-        for x in range(int(grid_edge_ws_grid[0]), int(grid_edge_en_grid[0]), 1000):
-            xline_s = map_to_world_tr.colrow(*cs_to_from_tr.transform(x, grid_edge_ws[1]))
-            xline_n = map_to_world_tr.colrow(*cs_to_from_tr.transform(x, grid_edge_en[1]))
-            if not skip_grid_lines:
-                draw_grid_line(xline_n[0], xline_n[1], xline_s[0], xline_s[1] - 1, 'x')
-            cord = f'{int(x):06}'
-            if x == grid_edge_ws_grid[0] or x == grid_edge_en_grid[0] - 1000:
-                txt = f'{superscript_map[cord[-6]]}{cord[-5:-3]}'
-            else:
-                txt = f'{cord[-5:-3]}'
-            map_draw.text((xline_s[0], xline_s[1] + 5), txt, fill='black', align='center', anchor='mt', font=grid_font)
-            map_draw.text((xline_n[0], xline_n[1] - 5), txt, fill='black', align='center', anchor='ms', font=grid_font)
-
+        for txt, (_, rw), (_, r_e) in north:
+            labels.append(((gx - 5, gy + round(rw)), txt, 'rm', north_font))
+            labels.append(((gx + gw + 5, gy + round(r_e)), txt, 'lm', north_font))
         pt.step(0.6)
-        for y in range(int(grid_edge_ws_grid[1]), int(grid_edge_en_grid[1]), 1000):
-            yline_w = map_to_world_tr.colrow(*cs_to_from_tr.transform(grid_edge_ws[0], y))
-            yline_e = map_to_world_tr.colrow(*cs_to_from_tr.transform(grid_edge_en[0], y))
-            if not skip_grid_lines:
-                draw_grid_line(yline_w[0], yline_w[1], yline_e[0] - 1, yline_e[1], 'y')
-            cord = f'{int(y):06}'
-            if y == grid_edge_ws_grid[1] or y == grid_edge_en_grid[1] - 1000:
-                txt = f'{superscript_map[cord[-6]]}{cord[-5:-3]}'
-            else:
-                txt = f'{cord[-5:-3]}'
-            map_draw.text((yline_w[0] - 5, yline_w[1]), txt, fill='black', align='center', anchor='rm', font=grid_font)
-            map_draw.text((yline_e[0] + 5, yline_e[1]), txt, fill='black', align='center', anchor='lm', font=grid_font)
-
         border_bottom_px = grid_font.getbbox('⁸88')[3] + 5
     else:
         logger.info('Skipping coordinate system drawing.')
@@ -221,14 +242,17 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
             border_margins = [px*1.1 for px in grid_font.getbbox('⁸88')][2:]
         else:
             border_margins = [0.002 * PX_PER_M] * 2
-        wgs_border = (grid_border[0] - border_margins[0], grid_border[1] - border_margins[1], grid_border[2] + border_margins[0], grid_border[3] + border_margins[1])
+        wgs_border = tuple(round(v) for v in (grid_border[0] - border_margins[0], grid_border[1] - border_margins[1], grid_border[2] + border_margins[0], grid_border[3] + border_margins[1]))
         map_draw.rectangle(wgs_border, outline='black', width=2)
 
-        # Extend inner edge to the border
-        map_draw.line((grid_border[0], wgs_border[1], grid_border[0], wgs_border[3]), fill='black', width=2)
-        map_draw.line((grid_border[2], wgs_border[1], grid_border[2], wgs_border[3]), fill='black', width=2)
-        map_draw.line((wgs_border[0], grid_border[1], wgs_border[2], grid_border[1]), fill='black', width=2)
-        map_draw.line((wgs_border[0], grid_border[3], wgs_border[2], grid_border[3]), fill='black', width=2)
+        # Filled pixel rectangles, corners included: unlike a 2 px wide line they don't shift with the drawing direction
+        bar = lambda x0, y0, x1, y1: map_draw.rectangle((x0, y0, x1, y1), fill='black')
+
+        # Extend the map frame's 2 px to the border
+        bar(grid_border[0], wgs_border[1], grid_border[0] + 1, wgs_border[3])
+        bar(grid_border[2] - 1, wgs_border[1], grid_border[2], wgs_border[3])
+        bar(wgs_border[0], grid_border[1], wgs_border[2], grid_border[1] + 1)
+        bar(wgs_border[0], grid_border[3] - 1, wgs_border[2], grid_border[3])
 
         def a4_draw_text_rotate(xy, xof, yof, text, angle, font):
             # Draw text with rotation
@@ -248,60 +272,71 @@ def draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr,
         txt_lon = lambda lon: f'λ = {deg_to_deg_min_sec(lon)}'
 
         # Show NW corner
-        wgs_nw = wgs_tr.transform(*grid_to_world_tr.xy(0, 0))
+        wgs_nw = wgs_tr.transform(*grid_to_world_tr.xy(0, 0, offset='ul'))
         a4_draw_text_rotate((wgs_border[0] - 5, grid_border[1]), -1, 0, txt_lat(wgs_nw[0]), 90, grid_font)
         map_draw.text((grid_border[0], wgs_border[1] - 5), txt_lon(wgs_nw[1]), fill='black', align='center', anchor='lb', font=grid_font)
 
         # Show NE corner
-        wgs_ne = wgs_tr.transform(*grid_to_world_tr.xy(0, grid_img.size[0]))
+        wgs_ne = wgs_tr.transform(*grid_to_world_tr.xy(0, grid_img.size[0], offset='ul'))
         a4_draw_text_rotate((wgs_border[2] + 5, grid_border[1]), 0, 0, txt_lat(wgs_ne[0]), -90, grid_font)
         map_draw.text((grid_border[2], wgs_border[1] - 5), txt_lon(wgs_ne[1]), fill='black', align='center', anchor='rb', font=grid_font)
 
         # Show SE corner
-        wgs_se = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], grid_img.size[0]))
+        wgs_se = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], grid_img.size[0], offset='ul'))
         a4_draw_text_rotate((wgs_border[2] + 5, grid_border[3]), 0, -1, txt_lat(wgs_se[0]), -90, grid_font)
         map_draw.text((grid_border[2], wgs_border[3] + 5), txt_lon(wgs_se[1]), fill='black', align='center', anchor='rt', font=grid_font)
 
         # Show SW corner
-        wgs_sw = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], 0))
+        wgs_sw = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], 0, offset='ul'))
         a4_draw_text_rotate((wgs_border[0] - 5, grid_border[3]), -1, -1, txt_lat(wgs_sw[0]), 90, grid_font)
         map_draw.text((grid_border[0], wgs_border[3] + 5), txt_lon(wgs_sw[1]), fill='black', align='center', anchor='lt', font=grid_font)
 
         pt.step(0.9)
+        # 2 px wide, centred on the minute like the grid lines: pixels round(c) - 1 and round(c)
+        at = lambda lat, lon: map_to_world_tr.rowcol(*d96_tr.transform(lat, lon), op=round)[::-1]
+        half = [round(m * 0.5) for m in border_margins]
+
         # Show NW - NE minute markers
         avg_lat_n = (wgs_nw[0] + wgs_ne[0]) / 2
         sec_we_n = (math.ceil(wgs_nw[1] * 60), math.floor(wgs_ne[1] * 60))
         for sec in range(sec_we_n[0], sec_we_n[1] + 1):
-            xy = map_to_world_tr.colrow(*d96_tr.transform(avg_lat_n, sec / 60))
-            map_draw.line((xy[0], wgs_border[1], xy[0], wgs_border[1] + border_margins[1] * 0.5), fill='black', width=2)
+            x, _ = at(avg_lat_n, sec / 60)
+            bar(x - 1, wgs_border[1], x, wgs_border[1] + half[1])
 
         # Show SE - NE minute markers
         avg_lon_e = (wgs_ne[1] + wgs_se[1]) / 2
         sec_sn_e = (math.ceil(wgs_se[0] * 60), math.floor(wgs_ne[0] * 60))
         for sec in range(sec_sn_e[0], sec_sn_e[1] + 1):
-            xy = map_to_world_tr.colrow(*d96_tr.transform(sec / 60, avg_lon_e))
-            map_draw.line((wgs_border[2], xy[1], wgs_border[2] - border_margins[0] * 0.5, xy[1]), fill='black', width=2)
+            _, y = at(sec / 60, avg_lon_e)
+            bar(wgs_border[2] - half[0], y - 1, wgs_border[2], y)
 
         # Show SW - SE minute markers
         avg_lat_s = (wgs_sw[0] + wgs_se[0]) / 2
         sec_we_s = (math.ceil(wgs_sw[1] * 60), math.floor(wgs_se[1] * 60))
         for sec in range(sec_we_s[0], sec_we_s[1] + 1):
-            xy = map_to_world_tr.colrow(*d96_tr.transform(avg_lat_s, sec / 60))
-            map_draw.line((xy[0], wgs_border[3], xy[0], wgs_border[3] - border_margins[1] * 0.5), fill='black', width=2)
+            x, _ = at(avg_lat_s, sec / 60)
+            bar(x - 1, wgs_border[3] - half[1], x, wgs_border[3])
 
         # Show SW - NW minute markers
         avg_lon_w = (wgs_sw[1] + wgs_nw[1]) / 2
         sec_sn_w = (math.ceil(wgs_sw[0] * 60), math.floor(wgs_nw[0] * 60))
         for sec in range(sec_sn_w[0], sec_sn_w[1] + 1):
-            xy = map_to_world_tr.colrow(*d96_tr.transform(sec / 60, avg_lon_w))
-            map_draw.line((wgs_border[0], xy[1], wgs_border[0] + border_margins[0] * 0.5, xy[1]), fill='black', width=2)
+            _, y = at(sec / 60, avg_lon_w)
+            bar(wgs_border[0], y - 1, wgs_border[0] + half[0], y)
 
-        pt.step(1)
-        return real_to_map_tr.xy(0, wgs_border[3])[0]
+        bottom = wgs_border[3]
     else:
         logger.info('Skipping WGS84 edge drawing.')
-        pt.step(1)
-        return real_to_map_tr.xy(0, grid_border[3] + border_bottom_px)[0]
+        bottom = grid_border[3] + border_bottom_px
+
+    for xy, txt, anchor, font in labels:
+        map_draw.text(xy, txt, fill='black', anchor=anchor, font=font, stroke_width=2, stroke_fill='white')
+    # The outline never cuts into the map frame or the WGS84 border
+    map_draw.rectangle(grid_border, outline='black', width=2)
+    if edge_wgs84:
+        map_draw.rectangle(wgs_border, outline='black', width=2)
+    pt.step(1)
+    return real_to_map_tr.xy(0, bottom)[0]
 
 def markings_text(epsg, edge_wgs84, target_scale, raster_source, pas_mix, dodatno):
     """The map info (coordinate system, scale, contour interval) and source lines, top to bottom"""
@@ -530,58 +565,37 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
         map_draw.text((x + pad, bottom - 2 * line_h), sheet_label, fill='black', anchor='ld', font=info_font)
     draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)
 
-def draw_preview_grid(grid_img, bounds, epsg, pt: ProgressTracker = NoProgress):
+def draw_preview_grid(img, bounds, epsg, grid_step, raster_km_lines, pt: ProgressTracker = NoProgress):
+    """The map's grid over a preview raster, or over a transparent reambulation layer, with the labels inside the
+    image beside their lines. Returns the image."""
     pt.step(0)
-    grid_draw = ImageDraw.Draw(grid_img)
-    grid_font = ImageFont.truetype('timesbi.ttf', 48)
-    grid_to_world_tr = rasterio.transform.AffineTransformer(rasterio.transform.from_bounds(*bounds, *grid_img.size))
-    grid_to_world_tr.colrow = lambda x, y: grid_to_world_tr.rowcol(x, y)[::-1]
-    cs_from = pyproj.CRS.from_epsg(3794)
-    cs_to = pyproj.CRS.from_epsg(int(epsg.split(':')[1]))
-    cs_from_to_tr = pyproj.Transformer.from_crs(cs_from, cs_to)
-    cs_to_from_tr = pyproj.Transformer.from_crs(cs_to, cs_from)
-
-    logger.info(f'Drawing coordinate system. - ({cs_to.name})')
-
-    if not cs_to.is_projected:
-        raise ValueError('The target coordinate system must be projected.')
-
-    superscript_map = {
-        "0": "", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹"}
-
-    grid_edge_ws = grid_to_world_tr.xy(grid_img.size[1], 0)
-    grid_edge_en = grid_to_world_tr.xy(0, grid_img.size[0])
-
-    # Convert to target coordinate system
-    grid_edge_ws = cs_from_to_tr.transform(grid_edge_ws[0], grid_edge_ws[1])
-    grid_edge_en = cs_from_to_tr.transform(grid_edge_en[0], grid_edge_en[1])
-
-    grid_edge_ws_grid = (math.ceil(grid_edge_ws[0] / 1000) * 1000, math.ceil(grid_edge_ws[1] / 1000) * 1000)
-    grid_edge_en_grid = (math.floor(grid_edge_en[0] / 1000 + 1) * 1000, math.floor(grid_edge_en[1] / 1000 + 1) * 1000)
-
-    for x in range(int(grid_edge_ws_grid[0]), int(grid_edge_en_grid[0]), 1000):
-        xline_s = grid_to_world_tr.colrow(*cs_to_from_tr.transform(x, grid_edge_ws[1]))
-        xline_n = grid_to_world_tr.colrow(*cs_to_from_tr.transform(x, grid_edge_en[1]))
-        grid_draw.line([xline_n, xline_s], fill='black')
-        cord = f'{int(x):06}'
-        txt = f'{superscript_map[cord[-6]]}{cord[-5:-3]}'
-        grid_draw.text(xline_s, txt, fill='red', align='center', anchor='lb', font=grid_font)
-        grid_draw.text(xline_n, txt, fill='red', align='center', anchor='lt', font=grid_font)
-
+    logger.info(f'Drawing coordinate system. - ({epsg})')
+    w, h = img.size
+    _, eastings, northings = grid_lines(bounds, img.size, epsg, grid_step)
+    on_line = grid_line_pixels(img.size, eastings, northings, raster_km_lines)
+    if img.mode == 'RGBA':
+        img.paste((0, 0, 0, 255), (0, 0, w, h), Image.fromarray(on_line))
+    else:
+        img = draw_grid_lines(img, on_line)
     pt.step(0.5)
 
-    for y in range(int(grid_edge_ws_grid[1]), int(grid_edge_en_grid[1]), 1000):
-        yline_w = grid_to_world_tr.colrow(*cs_to_from_tr.transform(grid_edge_ws[0], y))
-        yline_e = grid_to_world_tr.colrow(*cs_to_from_tr.transform(grid_edge_en[0], y))
-        cord = f'{int(y):06}'
-        txt = f'{superscript_map[cord[-6]]}{cord[-5:-3]}'
-        grid_draw.text(yline_w, txt, fill='red', align='center', anchor='lb', font=grid_font)
-        grid_draw.text(yline_e, txt, fill='red', align='center', anchor='rb', font=grid_font)
-        grid_draw.line([yline_w, yline_e], fill='black')
-
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.truetype('timesi.ttf', 48)
+    east, north, north_font = grid_labels(eastings, northings, w / (bounds[2] - bounds[0]), font, font.getlength('⁸88'))
+    text = lambda xy, txt, anchor, f: draw.text(xy, txt, fill='black', anchor=anchor, font=f, stroke_width=2, stroke_fill='white')
+    # Right of an easting and above a northing, on the other side where the image edge leaves no room
+    for txt, (cs, _), (cn, _) in east:
+        for c, y, v in ((round(cs), h - 4, 's'), (round(cn), 4, 't')):
+            right = c + 4 + font.getlength(txt) <= w
+            text((c + 4 if right else c - 4, y), txt, ('l' if right else 'r') + v, font)
+    for txt, (_, rw), (_, r_e) in north:
+        for r, x, hz in ((round(rw), 4, 'l'), (round(r_e), w - 4, 'r')):
+            above = r - 4 - north_font.size >= 0
+            text((x, r - 4 if above else r + 4), txt, hz + ('s' if above else 't'), north_font)
     pt.step(1)
+    return img
 
-def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas_mix, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
+def get_preview_image(bounds, epsg, grid_step, raster_type, raster_source, zoom_adjust, pas_mix, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
     target_size = (
         int(preview_width_m * PX_PER_M),
         int(preview_height_m * PX_PER_M)
@@ -603,7 +617,7 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas
     # Draw coordinate system
     if epsg != 'Brez':
         pt.msg('Risanje mreže')
-        draw_preview_grid(grid_img, bounds, epsg, pt.sub(0.75, 1))
+        grid_img = draw_preview_grid(grid_img, bounds, epsg, grid_step, raster_type == dto.RasterType.DTK25, pt.sub(0.75, 1))
     else:
         logger.info('Skipping coordinate system drawing.')
         pt.step(1)
@@ -678,15 +692,14 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
     pixels and the reambulation layers kept in inputs_dir"""
     pt.msg('Pridobivanje podatkov')
     grid_margin = grid_margin_m(r.edge_wgs84, r.grid_epsg, r.map_size_w_m, r.layout)
-    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, map_to_grid, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
+    map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, grid_xy, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
     if r.mag_north:
         declination, grid_angle = mag_declination((r.map_w + r.map_e) / 2, (r.map_s + r.map_n) / 2, datetime.date.today())
         draw_mag_north(grid_img, grid_angle)
 
     pt.msg('Risanje mreže')
-    skip_grid_lines = r.raster_type == dto.RasterType.DTK25
-    border_bottom = draw_grid(map_img, grid_img, grid_margin, map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.grid_epsg, r.edge_wgs84, map_to_grid, skip_grid_lines, pt.sub(0.3, 0.5))
+    border_bottom = draw_grid(map_img, grid_img, grid_xy, (r.map_w, r.map_s, r.map_e, r.map_n), map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.grid_epsg, r.grid_step_m, r.edge_wgs84, r.raster_type == dto.RasterType.DTK25, pt.sub(0.3, 0.5))
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
@@ -699,7 +712,7 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
         degrees = f'{abs(declination):.1f}'.replace('.', ',')
         info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
     sheet_label = f'List {k + 1}/{n}' if n > 1 and r.sheet_label else ''
-    gx, gy = real_to_map_tr.colrow(grid_margin[3], grid_margin[0])
+    gx, gy = grid_xy
     grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
     if r.layout == 'footer':
         footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
@@ -859,7 +872,7 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
         r.map_size_h_m - grid_margin[0] - grid_margin[2]
     )
 
-    grid_img = get_preview_image(bounds, r.grid_epsg, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
+    grid_img = get_preview_image(bounds, r.grid_epsg, r.grid_step_m, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
 
     output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.jpg')
 
@@ -893,7 +906,7 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     if r.grid_epsg != 'Brez':
         pt.msg('Risanje mreže')
         grid_img = Image.new('RGBA', raster_img.size, (0, 0, 0, 0))
-        draw_preview_grid(grid_img, bounds, r.grid_epsg, pt.sub(0.4, 0.5))
+        grid_img = draw_preview_grid(grid_img, bounds, r.grid_epsg, r.grid_step_m, r.raster_type == dto.RasterType.DTK25, pt.sub(0.4, 0.5))
 
     file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 

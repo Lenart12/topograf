@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { expand_sheets } from '$lib/api/dto';
+	import { expand_sheets, grid_step_name } from '$lib/api/dto';
 	import { get_cp_name } from '$lib';
 	import SheetBadge from '$lib/SheetBadge.svelte';
 	import { onMount } from 'svelte';
@@ -88,6 +88,10 @@
 				(c.pas_mix && c.raster_type !== 'pas' ? ` + lidar senčenje (PAS) ${c.pas_mix} %` : '')
 		],
 		['Koordinatni sistem', c.raster_type === 'dtk25' ? epsg_names['EPSG:3912'] : (epsg_names[c.epsg] ?? c.epsg)],
+		[
+			'Razmik mreže',
+			c.raster_type === 'dtk25' ? '1 km' : c.epsg !== 'Brez' ? grid_step_name(c.grid_step ?? 1000) : ''
+		],
 		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
 		[
 			'Položaj označb',

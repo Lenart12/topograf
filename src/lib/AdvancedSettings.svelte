@@ -3,6 +3,7 @@
 	import { onDestroy } from 'svelte';
 	import { map_settings } from '$lib/map_settings';
 	import SheetField from '$lib/SheetField.svelte';
+	import { GRID_STEPS, grid_step_name } from '$lib/api/dto';
 
 	// Applied on release, so dragging does not request a preview for every step
 	let pas_mix: number;
@@ -283,9 +284,32 @@
 						</div>
 					</div>
 				{:else}
-					<p>Ko je izbran DTK25, je koordinatni sistem karte vedno D48/GK (EPSG:3912)</p>
+					<p>Ko je izbran DTK25, je koordinatni sistem karte vedno D48/GK (EPSG:3912) z mrežo 1 km</p>
 				{/if}
 			</SheetField>
+
+			{#if !raster_managed_epsg && $map_settings.epsg !== 'Brez'}
+				<SheetField class="space-y-2" name="map_settings" keys={['grid_step']}>
+					<h3 slot="label" class="h3">Razmik mreže</h3>
+					<div class="btn-group variant-soft flex-wrap items-stretch">
+						{#each GRID_STEPS as step}
+							<input
+								class="sr-only"
+								type="radio"
+								id="grid_step_{step}"
+								bind:group={$map_settings.grid_step}
+								value={step}
+							/>
+							<label
+								for="grid_step_{step}"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
+								class:variant-filled-primary={$map_settings.grid_step == step}
+								>{grid_step_name(step)}</label
+							>
+						{/each}
+					</div>
+				</SheetField>
+			{/if}
 
 			<SheetField class="space-y-2" name="map_settings" keys={['edge_wgs84']}>
 				<h3 slot="label" class="h3">WGS84 na robu</h3>

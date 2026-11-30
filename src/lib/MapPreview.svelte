@@ -33,7 +33,7 @@
 	const areas_of = (rs: typeof $sheet_requests) =>
 		rs.map((r) => [r.map_w, r.map_s, r.map_e, r.map_n]);
 	const raster_of = (rs: typeof $sheet_requests) =>
-		JSON.stringify(rs.map((r) => [r.raster_type, r.zoom_adjust, r.pas_mix, r.epsg]));
+		JSON.stringify(rs.map((r) => [r.raster_type, r.zoom_adjust, r.pas_mix, r.epsg, r.grid_step]));
 	let previewed_areas: number[][] = []; // Empty while no preview is shown
 	let previewed_raster = '';
 	$: areas_key = JSON.stringify(areas_of($sheet_requests));

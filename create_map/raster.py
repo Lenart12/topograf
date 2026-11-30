@@ -12,7 +12,7 @@ import numpy as np
 import pyproj
 import rasterio
 import rasterio.enums
-import rasterio.merge
+import rasterio.warp
 import rasterio.plot
 import rasterio.transform
 import requests
@@ -58,6 +58,19 @@ def get_raster_map_bounds(raster_folder: str, pt: ProgressTracker = NoProgress):
     logger.info(f'Discovered raster bounds. - ({folder_hash})')
     return bounds
 
+def warp_to_bounds(sources, bounds: tuple[float], res: float):
+    """Mosaic of sources (band array or rasterio.band, transform, crs) resampled onto exactly bounds (D96/TM) at res m
+    per pixel. Each pixel takes the darkest source value, so a tile's white collar gives way to its neighbour."""
+    width, height = round((bounds[2] - bounds[0]) / res), round((bounds[3] - bounds[1]) / res)
+    dst_transform = rasterio.transform.from_bounds(*bounds, width, height)
+    mosaic = np.full((3, height, width), 255, np.uint8)
+    for source, transform, crs in sources:
+        warped = np.full_like(mosaic, 255) # Left white outside the source
+        rasterio.warp.reproject(source, warped, src_transform=transform, src_crs=crs, dst_transform=dst_transform,
+                                dst_crs='EPSG:3794', init_dest_nodata=False, resampling=rasterio.enums.Resampling.lanczos)
+        np.minimum(mosaic, warped, out=mosaic)
+    return mosaic
+
 def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds: tuple[float], pt: ProgressTracker = NoProgress):
     """
     Gets the raster map from a tile server.
@@ -98,40 +111,15 @@ def get_raster_map_tiles(tiles_url: str, zoom_adjust: int, max_zoom: int, bounds
         contextily.set_cache_dir(get_cache_dir('tiles'))
         logger.info(f'Using zoom adjustment of {zoom_adjust}')
         mosaic_web, extent_web = contextily.bounds2img(*bounds_3857, source=source, zoom_adjust=zoom_adjust, n_connections=2) # The OSM tile policy allows 2
-        # Warp the tiles to EPSG:3794
+        # Warp the tiles to EPSG:3794 at about their own resolution, without the alpha channel
         pt.step(0.6)
-        mosaic_d96, extent_d96 = contextily.warp_tiles(mosaic_web, extent_web, 'EPSG:3794', rasterio.enums.Resampling.lanczos)
-        pt.step(0.7)
-
-        # Crop the tiles to the bounds
-        bands = mosaic_d96.shape[2]
-        # Remove the alpha channel if it exists
-        if bands == 4:
-            mosaic_d96 = mosaic_d96[:,:,:3]
-            bands = 3
-
-        transform = rasterio.transform.from_bounds(
-            extent_d96[0], extent_d96[2],
-            extent_d96[1], extent_d96[3],
-            mosaic_d96.shape[1], mosaic_d96.shape[0]
-        )
-        with rasterio.io.MemoryFile() as memfile:
-            with memfile.open(
-                driver='GTiff',
-                width=mosaic_d96.shape[1],
-                height=mosaic_d96.shape[0],
-                count=bands,
-                dtype=mosaic_d96.dtype,
-                crs='EPSG:3794',
-                transform=transform
-            ) as dst:
-                pt.step(0.8)
-                dst.write(rasterio.plot.reshape_as_raster(mosaic_d96))
-            with memfile.open() as src:
-                pt.step(0.9)
-                mosaic = rasterio.merge.merge([src], bounds)[0]
-                pt.step(1)
-                return mosaic
+        h, w = mosaic_web.shape[:2]
+        left, right, bottom, top = extent_web
+        res = rasterio.warp.calculate_default_transform('EPSG:3857', 'EPSG:3794', w, h, left, bottom, right, top)[0].a
+        transform = rasterio.transform.from_bounds(left, bottom, right, top, w, h)
+        mosaic = warp_to_bounds([(rasterio.plot.reshape_as_raster(mosaic_web[:, :, :3]), transform, 'EPSG:3857')], bounds, res)
+        pt.step(1)
+        return mosaic
     except requests.HTTPError as e:
         if '404' in str(e):
             raise ProgressError('Rasterski strežnik ne more pokriti željenega območja') from e
@@ -277,10 +265,11 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
         logger.error(f'GURS tile request failed. - ({e})')
         raise ProgressError('Napaka pri pridobivanju podatkov iz strežnika GURS') from e
 
-    # Crop to the bounds; rounding is at most half a source pixel
+    # Resampled onto exactly the bounds
     left = (west - (x0 + col0 * tile_m)) / res
     top = ((y0 - row0 * tile_m) - north) / res
-    mosaic = mosaic.crop((round(left), round(top), round(left + (east - west) / res), round(top + (north - south) / res)))
+    box = (left, top, left + (east - west) / res, top + (north - south) / res)
+    mosaic = mosaic.resize((round((east - west) / res), round((north - south) / res)), Image.Resampling.LANCZOS, box=box)
     pt.step(1)
     return rasterio.plot.reshape_as_raster(np.asarray(mosaic))
 
@@ -320,7 +309,8 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         return get_raster_map_gurs(raster_folder, raster_type, bounds, gurs_target_px, pt)
 
     pt.step(0)
-    cache_key = {'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust}
+    # 'warp' changes when the same tiles give a different mosaic, so the cached ones are not used
+    cache_key = {'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust, 'warp': 3}
     bounds_hash = get_cache_index(cache_key)
     raster_cache_fn = os.path.join(get_cache_dir('raster'), f'{bounds_hash}.npy')
 
@@ -366,11 +356,10 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
     transformer = pyproj.Transformer.from_crs(crs_from, crs_to)
     west, south = transformer.transform(bounds[0], bounds[1])
     east, north = transformer.transform(bounds[2], bounds[3])
-    bounds = (west, south, east, north)
 
     raster_bounds = get_raster_map_bounds(raster_folder, pt.sub(0.01, 0.1))
     selected_files = []
-    bbox = shapely.geometry.box(*bounds)
+    bbox = shapely.geometry.box(west, south, east, north)
     for filename, file_bounds in raster_bounds.items():
         file_bbox = shapely.geometry.box(*file_bounds)
         if bbox.intersects(file_bbox):
@@ -383,8 +372,9 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         raise ProgressError('Izbrano območje je preveliko')
 
     with contextlib.ExitStack() as stack:
-        src_files_to_mosaic = [stack.enter_context(rasterio.open(fp)) for fp in pt.over_range(0.2, 0.8, selected_files)]
-        mosaic, _ = rasterio.merge.merge(src_files_to_mosaic, bounds=bounds, nodata=255)
+        srcs = [stack.enter_context(rasterio.open(fp)) for fp in selected_files]
+        # Most tiles carry no CRS of their own
+        mosaic = warp_to_bounds([(rasterio.band(src, [1, 2, 3]), src.transform, crs_to) for src in srcs], bounds, srcs[0].res[0])
     pt.step(0.9)
     save_mosaic(raster_cache_fn, mosaic)
     pt.step(1)

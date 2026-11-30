@@ -14,6 +14,7 @@ export type CreatedMapConf = {
   naslov2: string;
   dodatno: string;
   epsg: string;
+  grid_step?: number;
   edge_wgs84: boolean;
   layout?: 'footer' | 'full_page';
   box_corner?: 'nw' | 'ne' | 'sw' | 'se';

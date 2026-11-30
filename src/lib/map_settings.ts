@@ -21,6 +21,7 @@ const INITIAL = {
   pas_mix_on: false,
   pas_mix: 100, // % of lidar hillshade multiplied over the base layer, when pas_mix_on
   epsg: 'EPSG:3794',
+  grid_step: 1000, // metres between grid lines
   edge_wgs84: true,
   layout: 'footer' as Layout,
   box_corner: 'se' as BoxCorner, // where the markings box goes in the full page layout
@@ -60,6 +61,7 @@ function request(s: MapSettings): CreateMapBaseRequest {
     map_e,
     map_n,
     epsg: s.epsg,
+    grid_step: s.grid_step,
     raster_type: s.raster_type,
     zoom_adjust: s.zoom_adjust,
     pas_mix: s.pas_mix_on ? s.pas_mix : 0,

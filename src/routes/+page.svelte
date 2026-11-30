@@ -97,6 +97,7 @@
 			pas_mix_on: c.pas_mix > 0,
 			pas_mix: c.pas_mix || 100,
 			epsg: c.epsg,
+			grid_step: c.grid_step,
 			edge_wgs84: c.edge_wgs84,
 			layout: c.layout,
 			box_corner: c.box_corner,

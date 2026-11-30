@@ -78,6 +78,7 @@ export function normalize_conf(conf: Record<string, any>) {
     map_e: conf.map_e,
     map_n: conf.map_n,
     epsg: conf.epsg,
+    grid_step: conf.grid_step ?? 1000,
     raster_type: conf.raster_type ?? 'dtk50',
     zoom_adjust: conf.zoom_adjust ?? 0, // Missing in older maps
     pas_mix: conf.pas_mix ?? 0,

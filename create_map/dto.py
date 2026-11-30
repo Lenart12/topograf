@@ -56,6 +56,7 @@ Layout = Literal["footer", "full_page"]
 
 
 GRID_EPSGS = ('EPSG:3794', 'EPSG:3912', 'EPSG:8687', 'EPSG:32633', 'Brez')  # Grids the form offers. Same as src/lib/api/dto.ts
+GRID_STEPS = (500, 1000, 2000)  # Grid line spacings in metres the form offers. Same as src/lib/api/dto.ts
 MAX_PAPER_M = (0.594, 0.42)  # A2 either way round, long and short side. Same as MAX_PAPER_CM in src/lib/api/dto.ts
 
 
@@ -68,6 +69,7 @@ class MapBaseRequest(BaseModel):
     map_e: float
     map_n: float
     epsg: str
+    grid_step: int
     raster_type: RasterType
     raster_source: str = ""
     zoom_adjust: int
@@ -80,6 +82,11 @@ class MapBaseRequest(BaseModel):
     def grid_epsg(self) -> str:
         """The grid drawn: DTK25 maps always get D48/GK, epsg stays as sent so later sheets inherit the user's choice"""
         return "EPSG:3912" if self.raster_type == RasterType.DTK25 else self.epsg
+
+    @property
+    def grid_step_m(self) -> int:
+        """The grid spacing drawn: DTK25 has its 1 km grid printed on the raster"""
+        return 1000 if self.raster_type == RasterType.DTK25 else self.grid_step
 
     @model_validator(mode='after')
     def validate_map_bounds(self) -> 'MapBaseRequest':
@@ -97,6 +104,13 @@ class MapBaseRequest(BaseModel):
     def validate_epsg(cls, v: str) -> str:
         if v not in GRID_EPSGS:
             raise ValueError('Koordinatni sistem je napačen')
+        return v
+
+    @field_validator("grid_step")
+    @classmethod
+    def validate_grid_step(cls, v: int) -> int:
+        if v not in GRID_STEPS:
+            raise ValueError('Razmik mreže je napačen')
         return v
 
     @field_validator('zoom_adjust')
@@ -152,6 +166,7 @@ class SheetOverride(BaseModel):
     map_size_w_m: Optional[float] = None
     map_size_h_m: Optional[float] = None
     epsg: Optional[str] = None
+    grid_step: Optional[int] = None
     raster_type: Optional[RasterType] = None
     raster_source: Optional[str] = None
     zoom_adjust: Optional[int] = None

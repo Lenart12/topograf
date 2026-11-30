@@ -5,6 +5,9 @@ export type BoxCorner = 'nw' | 'ne' | 'sw' | 'se';
 
 // Grids the form offers. Same as GRID_EPSGS in create_map/dto.py
 export const GRID_EPSGS = ['EPSG:3794', 'EPSG:3912', 'EPSG:8687', 'EPSG:32633', 'Brez'];
+// Grid line spacings in metres. Same as GRID_STEPS in create_map/dto.py
+export const GRID_STEPS = [500, 1000, 2000];
+export const grid_step_name = (m: number) => (m < 1000 ? `${m} m` : `${m / 1000} km`);
 
 export type RasterType = 'dtk50' | 'dtk25' | 'dtk10' | 'dtk5' | 'pas' | 'pof' | 'osm' | 'otm' | '';
 
@@ -52,6 +55,7 @@ export interface CreateMapBaseRequest {
   map_e: number;
   map_n: number;
   epsg: string;
+  grid_step: number;
   raster_type: RasterType;
   zoom_adjust: number;
   // strength in % of the lidar hillshade (PAS) multiplied over the base layer
@@ -86,7 +90,7 @@ export interface CreateMapCreateRequest extends CreateMapBaseRequest {
 
 // What a sheet after the first can change, the rest is sheet 1's (create_map/dto.py SheetOverride)
 export const SHEET_KEYS = [
-  'map_w', 'map_s', 'map_e', 'map_n', 'map_size_w_m', 'map_size_h_m', 'epsg', 'raster_type', 'zoom_adjust', 'pas_mix',
+  'map_w', 'map_s', 'map_e', 'map_n', 'map_size_w_m', 'map_size_h_m', 'epsg', 'grid_step', 'raster_type', 'zoom_adjust', 'pas_mix',
   'target_scale', 'edge_wgs84', 'layout', 'box_corner', 'mag_north', 'naslov1', 'naslov2', 'dodatno'
 ] as const;
 // Present in a sheet's JSON when the sheet has its own, the files follow under extra_sheets.<i>.<key>
@@ -128,6 +132,7 @@ function FormatMapBaseRequest(c: CreateMapBaseRequest) {
   fd.append('map_e', String(c.map_e));
   fd.append('map_n', String(c.map_n));
   fd.append('epsg', c.epsg);
+  fd.append('grid_step', String(c.grid_step));
   fd.append('raster_type', c.raster_type);
   fd.append('zoom_adjust', String(c.zoom_adjust));
   fd.append('pas_mix', String(c.pas_mix));
