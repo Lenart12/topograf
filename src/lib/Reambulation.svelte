@@ -2,7 +2,7 @@
 	import { error_text } from '$lib';
 	import { AccordionItem } from '@skeletonlabs/skeleton';
 	import ReambulationInstructions from '$lib/ReambulationInstructions.svelte';
-	import { FormatMapReambulationRequest } from '$lib/api/dto';
+	import { FormatMapReambulationRequest, fetch_with_progress } from '$lib/api/dto';
 	import RequestProgressBar from '$lib/RequestProgressBar.svelte';
 	import { get } from 'svelte/store';
 	import {
@@ -65,17 +65,11 @@
 
 		get_reambulation_layers_promise = (async () => {
 			set_download(undefined);
-			const pf_response = await fetch('/api/map_reambulation?preflight=true', {
-				method: 'POST',
-				body: fd
-			});
-			if (!pf_response.ok) throw new Error(await pf_response.text());
-			progress_id = await pf_response.text();
-
-			const response = await fetch('/api/map_reambulation', {
-				method: 'POST',
-				body: fd
-			});
+			const response = await fetch_with_progress(
+				'/api/map_reambulation',
+				fd,
+				(id) => (progress_id = id)
+			);
 			if (!response.ok) throw new Error(await response.text());
 
 			const zip_blob = new Blob([await response.blob()], { type: 'application/zip' });

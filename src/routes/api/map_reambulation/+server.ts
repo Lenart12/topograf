@@ -11,7 +11,6 @@ const limiter = new RateLimiter({
 export async function POST(event) {
   const validated = await validated_or_400(async () => MapReambulationRequest.validate(await event.request.formData()));
   if (validated instanceof Response) return validated;
-  if (event.url.searchParams.get('preflight') === 'true') return new Response(validated.id);
 
   const output_file = `${validated.output_folder}/reambulations/${validated.id}.zip`;
   return run_cached(event, validated, MapReambulationProgress, limiter, output_file, 'application/zip');

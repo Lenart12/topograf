@@ -178,3 +178,10 @@ export function FormatMapCreateRequest(c: CreateMapCreateRequest) {
   }
   return fd;
 }
+
+// POSTs a request with a new progress id of the client's own, given to on_id first so a RequestProgressBar follows it
+export function fetch_with_progress(url: string, body: FormData, on_id: (id: string) => void) {
+  const id = crypto.randomUUID().replaceAll('-', '');
+  on_id(id);
+  return fetch(`${url}?progress=${id}`, { method: 'POST', body });
+}

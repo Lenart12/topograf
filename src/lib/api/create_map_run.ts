@@ -26,6 +26,20 @@ export async function validated_or_400<T>(validate: () => Promise<T>): Promise<T
   }
 }
 
+// The client's own progress id (?progress=, 32 hex) follows the request's run while the request is answered.
+// Regenerating sends none, its page follows the map id
+async function followed(event: RequestEvent, tracker: ProgressTracker, id: string, answer: () => Promise<Response>) {
+  const token = event.url.searchParams.get('progress');
+  if (token === null) return answer();
+  if (!/^[a-f0-9]{32}$/.test(token)) return new Response('Napačen id napredka', { status: 400 });
+  tracker.alias(token, id);
+  try {
+    return await answer();
+  } finally {
+    tracker.unalias(token);
+  }
+}
+
 // A request for a job already running waits for it, then usually finds its result (a double click, a shared link)
 const in_flight = new Map<string, Promise<Response>>();
 async function once(id: string, run: () => Promise<Response>) {
@@ -88,14 +102,14 @@ export function run_cached(
   output_file: string,
   content_type: string
 ) {
-  return once(validated.id, async () => {
+  return followed(event, tracker, validated.id, () => once(validated.id, async () => {
     if (fs.existsSync(output_file)) {
       console.log(`[${validated.id}] Returning cached file`);
       return send_file(output_file, content_type);
     }
     console.log(`[${validated.id}] Request for ${output_file}`);
     return run_py(event, validated, tracker, limiter, () => send_file(output_file, content_type));
-  });
+  }));
 }
 
 // A finished map has conf.json (written last) and map.pdf (deleted when the map expires), and the control point
@@ -109,7 +123,7 @@ export function map_is_ready(validated: MapCreateRequest) {
 
 // Shared by creating a new map and regenerating an expired one
 export function run_create_map(event: RequestEvent, validated: MapCreateRequest) {
-  return once(validated.id, async () => {
+  return followed(event, CreateMapProgress, validated.id, () => once(validated.id, async () => {
     if (map_is_ready(validated)) {
       console.log(`[${validated.id}] Using cached map`);
       return new Response(validated.id);
@@ -123,5 +137,5 @@ export function run_create_map(event: RequestEvent, validated: MapCreateRequest)
     } finally {
       await validated.remove_uploads();
     }
-  });
+  }));
 }

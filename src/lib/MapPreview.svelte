@@ -4,7 +4,7 @@
 	import LeafletMap from './LeafletMap.svelte';
 	import CpMarker from './CpMarker.svelte';
 	import type { GetMapOptions } from './types';
-	import { FormatMapPreviewRequest } from './api/dto';
+	import { FormatMapPreviewRequest, fetch_with_progress } from './api/dto';
 	import { get_cp_name } from '$lib';
 	import { onDestroy } from 'svelte';
 	import { get } from 'svelte/store';
@@ -209,19 +209,11 @@
 						edge_wgs84: settings[i].edge_wgs84,
 						layout: settings[i].layout
 					});
-					const preflight = await fetch('/api/map_preview?preflight=true', {
-						method: 'POST',
-						body: fd
-					});
-					if (!preflight.ok) {
-						throw new Error(await preflight.text());
-					}
-					map_preview_progress_id = await preflight.text();
-
-					const res = await fetch('/api/map_preview', {
-						method: 'POST',
-						body: fd
-					});
+					const res = await fetch_with_progress(
+						'/api/map_preview',
+						fd,
+						(id) => (map_preview_progress_id = id)
+					);
 					if (!res.ok) {
 						throw new Error(await res.text());
 					}

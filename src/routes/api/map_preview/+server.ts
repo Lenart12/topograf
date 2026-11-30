@@ -13,7 +13,6 @@ const limiter = new RateLimiter({
 export async function POST(event) {
   const validated = await validated_or_400(async () => MapPreviewRequest.validate(await event.request.formData()));
   if (validated instanceof Response) return validated;
-  if (event.url.searchParams.get('preflight') === 'true') return new Response(validated.id);
 
   const output_file = `${validated.output_folder}/map_previews/${validated.id}.jpg`;
   return run_cached(event, validated, MapPreviewProgress, limiter, output_file, 'image/jpeg');

@@ -28,6 +28,8 @@ export class ProgressTracker {
   private _runs: Map<string, ProgressProcess> = new Map()
   // Every poll of a run waits on its own, so a poll the client abandoned never blocks the next one
   private _waiting: Map<string, Set<WaitingPromise>> = new Map()
+  // Progress ids the client picked, each following the run of a request id while that request is answered
+  private _aliases: Map<string, string> = new Map()
 
   public static E_WAIT_TIMEOUT = 'Timeout waiting for progress'
   public static E_MISSING_RUN = 'Missing progress run'
@@ -57,20 +59,39 @@ export class ProgressTracker {
     ]
   }
 
+  public alias(token: string, id: string) {
+    this._aliases.set(token, id)
+    if (this.hasRun(id)) this._waiting.get(token)?.forEach((w) => this._finish_wait(w, token))
+  }
+
+  public unalias(token: string) {
+    this._aliases.delete(token)
+  }
+
+  // A run id wins over an alias, so a client can't pick another request's id as its own progress id
+  private _run_id(key: string) {
+    return this._runs.has(key) ? key : this._aliases.get(key) ?? key
+  }
+
+  // The run's id and the progress ids following it, the keys its polls wait under
+  private _keys(id: string) {
+    return [id, ...[...this._aliases].filter(([, v]) => v === id).map(([k]) => k)]
+  }
+
   public hasRun(id: string) {
-    return this._runs.has(id)
+    return this._runs.has(this._run_id(id))
   }
 
   public getRun(id: string) {
-    return this._runs.get(id)
+    return this._runs.get(this._run_id(id))
   }
 
   public finishRun(id: string) {
-    if (!this.hasRun(id)) return
+    if (!this._runs.has(id)) return
     pt_dbg(`Run[${id}]: finish`)
 
-    const run = this.getRun(id)!
-    this._waiting.get(id)?.forEach((w) => w.resolve(run))
+    const run = this._runs.get(id)!
+    for (const key of this._keys(id)) this._waiting.get(key)?.forEach((w) => w.resolve(run))
     this._runs.delete(id)
   }
 
@@ -109,8 +130,8 @@ export class ProgressTracker {
       }
       waiting_promise.timeout = setTimeout(() => {
         pt_err(`Waiting[${id}-${this_wait}]: timeout`)
-        // No run by now: it finished, or its request never started one, so the client stops asking
-        waiting_promise.reject(new Error(this.hasRun(id) ? ProgressTracker.E_WAIT_TIMEOUT : ProgressTracker.E_MISSING_RUN))
+        // No change, or no run yet (its request is still uploading or queued): the client asks again
+        waiting_promise.reject(new Error(ProgressTracker.E_WAIT_TIMEOUT))
       }, 30000)
       if (!this._waiting.has(id)) this._waiting.set(id, new Set())
       this._waiting.get(id)!.add(waiting_promise)
@@ -122,7 +143,7 @@ export class ProgressTracker {
   }
 
   private _finish_wait_all(id: string) {
-    this._waiting.get(id)?.forEach((w) => this._finish_wait(w, id))
+    for (const key of this._keys(id)) this._waiting.get(key)?.forEach((w) => this._finish_wait(w, key))
   }
 
   private _finish_wait(waiting_promise: WaitingPromise, id: string) {

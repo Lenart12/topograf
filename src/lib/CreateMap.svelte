@@ -1,7 +1,12 @@
 <script lang="ts">
 	import { error_text } from '$lib';
 	import { get } from 'svelte/store';
-	import { FormatMapCreateRequest, SHEET_KEYS, type ControlPointsConfig } from '$lib/api/dto';
+	import {
+		FormatMapCreateRequest,
+		SHEET_KEYS,
+		fetch_with_progress,
+		type ControlPointsConfig
+	} from '$lib/api/dto';
 	import {
 		control_points,
 		control_points_config,
@@ -92,14 +97,11 @@
 				extra_sheets: extra_sheets()
 			});
 
-			const pf_response = await fetch('/api/create_map?preflight=true', {
-				method: 'POST',
-				body: fd
-			});
-			if (!pf_response.ok) throw new Error(await pf_response.text());
-			create_map_progress_id = await pf_response.text();
-
-			const response = await fetch('/api/create_map', { method: 'POST', body: fd });
+			const response = await fetch_with_progress(
+				'/api/create_map',
+				fd,
+				(id) => (create_map_progress_id = id)
+			);
 			if (!response.ok) throw new Error(await response.text());
 
 			created_map_id = await response.text();
