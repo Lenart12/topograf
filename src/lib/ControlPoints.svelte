@@ -5,6 +5,7 @@
 	import MapPreview from '$lib/MapPreview.svelte';
 	import SheetField from '$lib/SheetField.svelte';
 	import { get_cp_name } from '$lib';
+	import { MAX_CP_NAME } from '$lib/api/dto';
 	import { sheet_requests } from '$lib/map_settings';
 	import { active_sheet, sheets } from '$lib/sheets';
 	import { markings } from '$lib/markings';
@@ -459,6 +460,7 @@
 											class="flex-1 variant-soft p-1 w-auto input"
 											id="cp_name_{cp.id}"
 											type="text"
+											maxlength={MAX_CP_NAME}
 											placeholder={get_cp_name(cp, $control_points)}
 											bind:value={cp.options.name}
 										/>

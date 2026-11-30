@@ -90,6 +90,7 @@ export const SHEET_KEYS = [
 export const SHEET_FILE_KEYS = ['slikal', 'slikad', 'reambulation_layers'] as const;
 export const CP_STYLE_KEYS = ['cp_size', 'cp_name_shadow', 'cp_center_dot', 'cp_line_start_offset', 'cp_font'] as const;
 // A point's look, by its index in control_points.cps; its position is the same on every sheet
+export const MAX_CP_NAME = 30;
 export const POINT_STYLE_KEYS = ['name', 'kind', 'color', 'color_line', 'connect_next'] as const;
 
 function FormatMapBaseRequest(c: CreateMapBaseRequest) {

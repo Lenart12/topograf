@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS } from "./dto";
+import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME } from "./dto";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
@@ -141,7 +141,7 @@ function check_sheet_points(v: unknown, cp_count: number) {
     for (const [k, x] of Object.entries(style as Record<string, unknown>)) {
       if (!(POINT_STYLE_KEYS as readonly string[]).includes(k)) wrong();
       if (k === 'kind' ? !KINDS.includes(x as string)
-        : k === 'name' ? !(typeof x === 'string' && x.length <= 30)
+        : k === 'name' ? !(typeof x === 'string' && x.length <= MAX_CP_NAME)
           : k === 'connect_next' ? typeof x !== 'boolean'
             : !(typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x))) wrong();
     }
@@ -210,6 +210,7 @@ export class MapCreateRequest extends MapBaseRequest {
     if (!Array.isArray(this.control_points.cps)) throw new Error('Kontrolne točke niso v pravilni obliki (JSON)');
     // Same limits as create_map/dto.py: each point costs a report preview, far-off points only cost tile downloads
     if (this.control_points.cps.length > 100) throw new Error('Preveč kontrolnih točk (max 100)');
+    if (this.control_points.cps.some((cp) => cp.name && cp.name.length > MAX_CP_NAME)) throw new Error(`Ime kontrolne točke je predolgo (max ${MAX_CP_NAME} znakov)`);
     this.dmv125_folder = DMV125_FOLDER;
   }
 
