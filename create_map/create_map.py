@@ -63,7 +63,7 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
     # Get the raster map
     kept_layers = [] # Reambulation layers as drawn, saved in inputs_dir
     if raster_folder != '':
-        grid_raster = get_raster_map(raster_type, raster_folder, zoom_adjust, map_bounds, pt.sub(0.1, 0.8))
+        grid_raster = get_raster_map(raster_type, raster_folder, zoom_adjust, map_bounds, pt.sub(0.1, 0.5))
         grid_img = Image.fromarray(rasterio.plot.reshape_as_image(grid_raster), 'RGB')
         if len(reambulation_layers) > 0:
             pt.msg('Reambulacija karte')
@@ -634,7 +634,7 @@ def get_preview_image(bounds, epsg, raster_type, raster_source, zoom_adjust, pas
     # Draw coordinate system
     if epsg != 'Brez':
         pt.msg('Risanje mreže')
-        draw_preview_grid(grid_img, bounds, epsg, pt.sub(0.7, 1))
+        draw_preview_grid(grid_img, bounds, epsg, pt.sub(0.75, 1))
     else:
         logger.info('Skipping coordinate system drawing.')
         pt.step(1)

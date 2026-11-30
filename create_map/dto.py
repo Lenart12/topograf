@@ -55,6 +55,7 @@ class ControlPointsConfig(BaseModel):
 Layout = Literal["footer", "full_page"]
 
 
+GRID_EPSGS = ('EPSG:3794', 'EPSG:3912', 'EPSG:8687', 'EPSG:32633', 'Brez')  # Grids the form offers. Same as src/lib/api/dto.ts
 MAX_PAPER_M = (0.594, 0.42)  # A2 either way round, long and short side. Same as MAX_PAPER_CM in src/lib/api/dto.ts
 
 
@@ -94,9 +95,8 @@ class MapBaseRequest(BaseModel):
     @field_validator("epsg")
     @classmethod
     def validate_epsg(cls, v: str) -> str:
-        import re
-        if not re.match(r'^EPSG:\d+$|^Brez$', v):
-            raise ValueError('Koordinatni sistem je napačen (EPSG:xxxx ali Brez)')
+        if v not in GRID_EPSGS:
+            raise ValueError('Koordinatni sistem je napačen')
         return v
 
     @field_validator('zoom_adjust')

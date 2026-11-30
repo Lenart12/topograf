@@ -1,3 +1,4 @@
+import functools
 import json
 import os
 from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic
@@ -15,13 +16,13 @@ class DMV:
 
     # Caching
     loaded_bounds = None # Loaded bounds for the DMV tiles [folder, bounds]
-    loaded_file = None # Loaded DMV125 file [bounds, readlines]
 
 def dmv_tile_bounds(filename):
-    with open(filename, 'r') as f:
-        lines = f.readlines()
-        first_line = lines[0].strip()
-        last_line = lines[-1].strip()
+    # Only the first and the last line, a tile is ~1.5 MB
+    with open(filename, 'rb') as f:
+        first_line = f.readline().decode().strip()
+        f.seek(-200, os.SEEK_END)
+        last_line = f.read().decode().strip().splitlines()[-1]
         parts = first_line.split(' ')
         e_min = float(parts[0])
         n_min = float(parts[1])
@@ -39,7 +40,8 @@ def dmv_get_bounds(dmv125_folder):
     cache_file = os.path.join(get_cache_dir('tile_bounds'), f'{cache_index}-bounds-cache.json')
     if os.path.exists(cache_file) and USE_CACHE:
         with open(cache_file, 'r') as f:
-            return json.load(f)
+            DMV.loaded_bounds = (dmv125_folder, json.load(f))
+            return DMV.loaded_bounds[1]
 
     logger.info('Calculating DMV tile bounds.')
     bounds = {}
@@ -73,7 +75,7 @@ def dmv_coord_to_tile(e, n):
     return major_e, major_n, tile_i
 
 def dmv_tile_to_fn(major_e, major_n, tile_i):
-    return f'VT{major_e}{major_n:02d}{tile_i:02d}.XYZ'
+    return f'VT{major_e}{major_n:02d}{tile_i:02d}D96.XYZ'
 
 def dmv_is_inside_tile(e, n, tile_bounds):
     """
@@ -99,9 +101,6 @@ def dmv_coord_to_tile_checked(e, n, dmv125_folder):
     # We need to check all tiles in the folder to find the one that contains the point
     for fn, tile_bounds in bounds.items():
         if dmv_is_inside_tile(e, n, tile_bounds):
-            major_e = fn[2]
-            major_n = int(fn[3:5])
-            tile_i = int(fn[5:7])
             return fn, tile_bounds
         
     return None, None
@@ -127,20 +126,16 @@ def dmv_get_height(tile_lines, bounds, e, n):
         raise ValueError(f"Coordinates {e}, {n} are not inside the tile bounds {bounds}.")
     return h
     
+@functools.lru_cache(16) # A course crossing tile edges goes back and forth between a few tiles
+def dmv_tile_lines(path):
+    with open(path, 'r') as f:
+        return f.readlines()
+
 def get_world_height(dmv125_folder, e, n):
     """
-    Get the world height from the DMV125 file.
+    Get the world height from the DMV125 file, None outside every tile (abroad).
     """
-    if DMV.loaded_file is not None:
-        if dmv_is_inside_tile(e, n, DMV.loaded_file[0]):
-            return dmv_get_height(DMV.loaded_file[1], DMV.loaded_file[0], e, n)
-        
     tile_fn, tile_bounds = dmv_coord_to_tile_checked(e, n, dmv125_folder)
     if tile_fn is None:
-        return 0
-    
-    with open(os.path.join(dmv125_folder, tile_fn), 'r') as f:
-        lines = f.readlines()
-        DMV.loaded_file = (tile_bounds, lines)
-
-        return dmv_get_height(lines, tile_bounds, e, n)
+        return None
+    return dmv_get_height(dmv_tile_lines(os.path.join(dmv125_folder, tile_fn)), tile_bounds, e, n)

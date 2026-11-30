@@ -17,7 +17,7 @@ import dto
 from common import logger, PDF_AUTHOR, SITE_HOST, SITE_URL, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec, write_atomic
 from control_points import cp_name
 from dmv import get_world_height
-from progress import ProgressTracker, NoProgress
+from progress import ProgressTracker, NoProgress, ProgressError
 from raster import get_raster_map
 
 PAGE_W, PAGE_H = CP_REPORT_PAGE_SIZE_M
@@ -113,6 +113,21 @@ def course_stats(cps, dmv125_folder):
     last_height = heights[0]
     stat_idx = 0
 
+    # A point outside the elevation model (abroad) has no height, it is left out of the profile and the climb
+    def add_sample(e, n, d):
+        nonlocal last_height
+        h = get_world_height(dmv125_folder, e, n)
+        if h is None:
+            return
+        profile_height.append(h)
+        profile_distance.append(d)
+        if last_height is not None:
+            if h > last_height:
+                height_gains[stat_idx] += h - last_height
+            else:
+                height_losses[stat_idx] += last_height - h
+        last_height = h
+
     for i, cp in enumerate(cps):
         if i == cp_count - 1 and distances[i] == 0:
             break
@@ -126,18 +141,12 @@ def course_stats(cps, dmv125_folder):
             if dist == 0:
                 break
             ratio = current_leg_dist / dist
-            sample_height = get_world_height(dmv125_folder, cp.e + ratio * (next_cp.e - cp.e), cp.n + ratio * (next_cp.n - cp.n))
-            profile_height.append(sample_height)
-            profile_distance.append(curr_dist + current_leg_dist)
-
-            height_diff = sample_height - last_height
-            if height_diff > 0:
-                height_gains[stat_idx] += height_diff
-            else:
-                height_losses[stat_idx] += -height_diff
-            last_height = sample_height
+            add_sample(cp.e + ratio * (next_cp.e - cp.e), cp.n + ratio * (next_cp.n - cp.n), curr_dist + current_leg_dist)
             stat_idx = i # Index must always lag for one step
             current_leg_dist += height_sample_step
+        # The end of a leg that no next leg starts from
+        if dist and (i == cp_count - 1 or distances[i + 1] == 0):
+            add_sample(next_cp.e, next_cp.n, curr_dist + dist)
         curr_dist += dist
 
     return {
@@ -174,11 +183,11 @@ def create_overview_page(r: dto.MapCreateRequest, title, url, thumbnail, cps, st
         ('Kontrolne točke', str(len(cps))),
     ]
     if len(cps) > 1:
-        heights = stats['profile_height'] or stats['heights']
+        heights = stats['profile_height'] or [h for h in stats['heights'] if h is not None]
         facts += [
             ('Dolžina poti', f"{stats['total_distance'] / 1000:.1f} km (zračna črta med točkami)"),
             ('Vzpon / spust', f"{int(stats['total_gain'])} m / {int(stats['total_loss'])} m"),
-            ('Najnižja / najvišja točka', f'{int(min(heights))} m / {int(max(heights))} m'),
+            ('Najnižja / najvišja točka', f'{int(min(heights))} m / {int(max(heights))} m' if heights else '-'),
             ('Ocenjen čas hoje', format_time(walking_time(stats['total_distance'], stats['total_gain'], stats['total_loss']))),
         ]
     facts.append(('Ustvarjeno', datetime.date.today().strftime('%d. %m. %Y')))
@@ -189,6 +198,9 @@ def create_overview_page(r: dto.MapCreateRequest, title, url, thumbnail, cps, st
         page.text(MARGIN_LEFT + 0.05, y, value, fontsize=11, va='baseline', **({'url': url, 'color': LINK} if value == url else {}))
         y += 0.0065
     return fig, page
+
+def height_diff(a, b):
+    return '-' if a is None or b is None else int(a - b)
 
 def create_timeline_pages(cps, stats):
     logger.info('Creating timeline report pages')
@@ -214,7 +226,9 @@ def create_timeline_pages(cps, stats):
         cp_heights.append(heights[0])
     for d in cp_dist:
         ax.axvline(d, color='#CCCCCC', linewidth=0.3)
-    ax.scatter(cp_dist, cp_heights, c='#c01c28', s=8, zorder=5)
+    known = [(d, h) for d, h in zip(cp_dist, cp_heights) if h is not None]
+    if known:
+        ax.scatter(*zip(*known), c='#c01c28', s=8, zorder=5)
     top = ax.secondary_xaxis('top')
     top.set_xticks(cp_dist, labels=cp_names, rotation=90, fontsize=6 if len(cp_names) > 30 else 8)
     top.tick_params(length=0, pad=2)
@@ -235,7 +249,7 @@ def create_timeline_pages(cps, stats):
         cp_count += 1
         total_height_diff = 0
     else:
-        total_height_diff = int(heights[-1] - heights[0])
+        total_height_diff = height_diff(heights[-1], heights[0])
 
     rows = []
     elapsed = 0
@@ -246,11 +260,11 @@ def create_timeline_pages(cps, stats):
         leg_time = walking_time(segment_distance, height_gain, height_loss)
         elapsed += leg_time
         rows.append([
-            cp_name(i, cp, cp_count),
+            cp_names[i],
             f"{int(segment_distance)} m",
             f"{int(height_gain)} m",
             f"{int(height_loss)} m",
-            f"{int(heights[i] - heights[i-1]) if i > 0 else 0} m",
+            f"{height_diff(heights[i], heights[i-1]) if i > 0 else 0} m",
             format_time(leg_time),
             format_time(elapsed)
         ])
@@ -261,7 +275,7 @@ def create_timeline_pages(cps, stats):
         f"{total_distance/1000:.1f} km" if total_distance >= 1000 else f"{int(total_distance)} m",
         f"{int(stats['total_gain'])} m",
         f"{int(stats['total_loss'])} m",
-        f"{int(total_height_diff)} m",
+        f"{total_height_diff} m",
         format_time(elapsed),
         ""
     ])
@@ -341,7 +355,7 @@ def create_cp_pages(cps, heights, raster_type, raster_folder, pt: ProgressTracke
             ('λ', deg_to_deg_min_sec(lon, 2)),
             ('φ', f'{lat:.6f}'),
             ('λ', f'{lon:.6f}'),
-            ('H', f'{int(heights[i])} m n. v.'),
+            ('H', f'{int(heights[i])} m n. v.' if heights[i] is not None else '-'),
         ]
         for j, (label, value) in enumerate(rows):
             row_y = y + pad + 0.011 + j * 0.0043
@@ -350,7 +364,11 @@ def create_cp_pages(cps, heights, raster_type, raster_folder, pt: ProgressTracke
 
         if raster_folder != '':
             r = CP_REPORT_PREVIEW_SIZE_RADIUS_M
-            raster = get_raster_map(raster_type, raster_folder, 1, (cp.e - r, cp.n - r, cp.e + r, cp.n + r), gurs_target_px=preview_px) # PAS/POF at preview size, not ~300 tiles
+            try:
+                raster = get_raster_map(raster_type, raster_folder, 1, (cp.e - r, cp.n - r, cp.e + r, cp.n + r), gurs_target_px=preview_px) # PAS/POF at preview size, not ~300 tiles
+            except ProgressError as e: # A point past the edge of the raster's coverage gets no preview
+                logger.info(f'No preview for point {i}. - ({e})')
+                continue
             img = Image.fromarray(rasterio.plot.reshape_as_image(raster), 'RGB').resize((preview_px, preview_px), Image.Resampling.LANCZOS)
             ax = fig.add_axes(fig_rect(x + cell_w - gap - preview_m - pad, y + pad, preview_m, preview_m))
             ax.imshow(img, extent=(0, 1, 0, 1), interpolation='none')

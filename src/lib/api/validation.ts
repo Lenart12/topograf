@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME, CP_KINDS, MAX_PAPER_CM } from "./dto";
+import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME, CP_KINDS, MAX_PAPER_CM, GRID_EPSGS } from "./dto";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
@@ -41,10 +41,10 @@ class MapBaseRequest {
     if (check_border && !inside_dtk50(this.map_w, this.map_s, this.map_e, this.map_n))
       throw new Error('Območje karte sega čez mejo DTK50');
     this.epsg = fd.get('epsg');
-    if (!/^EPSG:\d+$|^Brez$/.test(this.epsg)) throw new Error('Koordinatni sistem je napačen (EPSG:xxxx ali Brez)');
+    if (!GRID_EPSGS.includes(this.epsg)) throw new Error('Koordinatni sistem je napačen');
     this.raster_type = fd.get('raster_type') as RasterType;
     this.zoom_adjust = fd.get_number('zoom_adjust');
-    if (![-1, 0, 1].includes(this.zoom_adjust)) throw new Error('Zoom adjust je napačen (-1, 0 ali 1)');
+    if (![-1, 0, 1].includes(this.zoom_adjust)) throw new Error('Nivo podrobnosti je napačen (-1, 0 ali 1)');
     this.pas_mix = fd.get_number('pas_mix');
     if (!Number.isInteger(this.pas_mix) || this.pas_mix < 0 || this.pas_mix > 100) throw new Error('Mešanje lidar senčenja je napačno (0-100 %)');
     this.raster_source = (() => {

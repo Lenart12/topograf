@@ -3,6 +3,9 @@
 export type Layout = 'footer' | 'full_page';
 export type BoxCorner = 'nw' | 'ne' | 'sw' | 'se';
 
+// Grids the form offers. Same as GRID_EPSGS in create_map/dto.py
+export const GRID_EPSGS = ['EPSG:3794', 'EPSG:3912', 'EPSG:8687', 'EPSG:32633', 'Brez'];
+
 export type RasterType = 'dtk50' | 'dtk25' | 'dtk10' | 'dtk5' | 'pas' | 'pof' | 'osm' | 'otm' | '';
 
 export type ControlPointOptions = {
@@ -10,7 +13,7 @@ export type ControlPointOptions = {
   n: number;
   // easting in meters (D96/TM)
   e: number;
-  // name of the control point (or undefined for automatic point names "START"->"KT1"->"KT2"->"CILJ")
+  // name of the control point (or undefined for automatic point names "START"->"KT1"->"KT2"->"FINISH")
   name: string | undefined;
   // type
   kind: (typeof CP_KINDS)[number];
