@@ -28,7 +28,8 @@ export class TopoFormData {
     if (!file || !(file instanceof File)) throw new Error(`Napačna datoteka za ${key}`);
     const ext = file.name.split('.').pop() ?? '';
     if (!/^[a-z0-9]{1,5}$/i.test(ext)) throw new Error(`Napačna končnica datoteke za ${key}`);
-    return this.add_upload(file, (hash) => `${hash}.${ext}`);
+    if (file.name.includes('/') || file.name.includes('\\')) throw new Error(`Napačno ime datoteke za ${key}`);
+    return this.add_upload(file, (hash) => `${hash}-${file.name}`);
   }
 
   async add_upload(file: File, name: (hash: string) => string): Promise<string> {

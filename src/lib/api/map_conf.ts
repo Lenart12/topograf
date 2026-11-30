@@ -12,7 +12,7 @@ export const read_conf = async (id: string) =>
 const input_path = (map_dir: string, name: string) => `${map_dir}/inputs/${path.basename(name)}`;
 export const layer_names = (conf: Record<string, any>): string[] =>
   conf.reambulation_layers ?? conf.reamulation_layers ?? []; // Misspelled in older maps
-// Layers are stored as "<md5>-<original name>", older maps kept only the original name
+// Uploads are stored as "<md5>-<original name>". Older maps kept only the layer's original name and only the logo's hash
 const original_name = (layer: string) => {
   const name = path.basename(layer);
   return /^[0-9a-f]{32}-/.test(name) ? name.slice(32 + 1) : name;
@@ -42,8 +42,8 @@ export function kept_inputs(conf: Record<string, any>, map_dir: string) {
   const inputs: [string, string, string][] = [];
   for (const [c, prefix] of sheet_confs(conf)) {
     for (const key of ['slikal', 'slikad'])
-      if (c[key]) inputs.push([prefix + key, path.basename(c[key]), path.basename(c[key])]);
-    // The generator needs the original layer name back
+      if (c[key]) inputs.push([prefix + key, path.basename(c[key]), original_name(c[key])]);
+    // The generator needs the original layer name back, the logo's shows in the edit form
     for (const layer of layer_names(c))
       inputs.push([prefix + 'reambulation_layers', path.basename(layer), original_name(layer)]);
   }
