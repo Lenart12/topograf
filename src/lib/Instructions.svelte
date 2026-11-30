@@ -17,7 +17,7 @@
 				<ol class="list-decimal pl-6 space-y-1">
 					<li>Na zemljevidu izberi območje karte.</li>
 					<li>
-						V odseku <i>Postavitev</i> izberi velikost papirja, postavitev, merilo in položaj
+						V odseku <i>Postavitev</i> izberi velikost papirja, usmerjenost, merilo in položaj
 						označb, v odseku <i>Označbe</i> pa naslov in logotipa.
 					</li>
 					<li>
@@ -62,7 +62,7 @@
 					<h4 class="h4">Velikost in merilo</h4>
 					<p>
 						Izbereš lahko A5, A4, A3 ali velikost po meri (širina vsaj 14 cm, višina vsaj 10 cm, največ A2: 42 × 59,4 cm) ter
-						ležečo ali pokončno postavitev. Večje merilo (npr. 1:10000) pomeni manjše območje z več
+						ležečo ali pokončno usmerjenost. Večje merilo (npr. 1:10000) pomeni manjše območje z več
 						podrobnostmi. Na papirju, ožjem od 20 cm, je naslov v svoji vrstici nad merilom in viri,
 						zato je sama karta nekoliko nižja.
 					</p>
@@ -130,7 +130,7 @@
 						S klikom na zemljevid predogleda dodaš kontrolno točko, s povlekom jo premakneš. Točke
 						se samodejno imenujejo START, KT1, KT2 … in FINISH, lahko pa jim določiš svoje ime,
 						vrsto, barvo in povezavo z naslednjo točko. Točke lahko izvoziš v datoteko JSON in jih
-						kasneje znova uvoziš. Če v <i>Nastavitvah KT</i> vklopiš <i>Poročilo KT</i>, se ob karti
+						kasneje znova uvoziš. Če v <i>Nastavitvah KT</i> vklopiš <i>Ustvari poročilo KT</i>, se ob karti
 						ustvari še PDF s pregledom poti, višinskim profilom, časovnico s časi hoje in kartico za
 						vsako točko (koordinate, nadmorska višina in izrez okolice).
 					</p>

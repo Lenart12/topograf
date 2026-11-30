@@ -253,7 +253,7 @@
 							<h4 class="h4">Naslovi</h4>
 							<SheetField name="markings" keys={['naslov1']}>
 								<label slot="label" for="naslov1">
-									<span> Naslov prva vrstica </span>
+									<span> Naslov, 1. vrstica </span>
 									{#if title_edited && suggested_title && !$markings.naslov1.includes(suggested_title)}
 										<span>
 											- Predlagan naslov: {suggested_title}
@@ -285,7 +285,7 @@
 							</SheetField>
 
 							<SheetField name="markings" keys={['naslov2']}>
-								<label slot="label" for="naslov2">Naslov druga vrstica</label>
+								<label slot="label" for="naslov2">Naslov, 2. vrstica</label>
 								<input
 									class="input"
 									id="naslov2"
@@ -301,7 +301,7 @@
 							<h4 class="h4">Dodatno</h4>
 							<SheetField name="markings" keys={['dodatno']}>
 								<label slot="label" for="dodatno"
-									>Dodatna vrstica (Tretja vrstica v desnem stolpcu na ustvarjeni karti)</label
+									>Dodatna vrstica (spodaj desno, pod viri)</label
 								>
 								<input
 									class="input"

@@ -75,7 +75,7 @@ class MapBaseRequest {
 
 function get_layout(fd: TopoFormData) {
   const layout = fd.get('layout') as Layout;
-  if (!['footer', 'full_page'].includes(layout)) throw new Error('Napačna postavitev oznak');
+  if (!['footer', 'full_page'].includes(layout)) throw new Error('Napačen položaj označb');
   return layout;
 }
 

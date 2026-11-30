@@ -44,7 +44,7 @@
 		['Reambulacija', e.reambulation ? `${e.reambulation} slojev` : ''],
 		['Magnetni sever', e.mag_north ? 'Da' : ''],
 		['Lastne slike', e.images ? 'Da' : ''],
-		['Označbe', e.full_page ? 'Na karti' : ''],
+		['Položaj označb', e.full_page ? 'Na karti' : ''],
 		['Opomba', e.note],
 		['Velikost', fmt_bytes(e.bytes)]
 	].filter(([, v]) => v);

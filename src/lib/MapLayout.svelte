@@ -213,7 +213,7 @@
 				</SheetField>
 			{:else}
 				<SheetField class="space-y-1" name="map_settings" keys={paper_keys}>
-					<h4 slot="label" class="h4">Postavitev karte</h4>
+					<h4 slot="label" class="h4">Usmerjenost</h4>
 					<div class="btn-group variant-soft">
 						{#each orientations as [value, label, icon]}
 							<input
@@ -259,7 +259,7 @@
 			</SheetField>
 
 			<SheetField class="space-y-1" name="map_settings" keys={['layout']}>
-				<h4 slot="label" class="h4">Označbe</h4>
+				<h4 slot="label" class="h4">Položaj označb</h4>
 				<div class="btn-group variant-soft">
 					{#each layouts as [value, label, icon]}
 						<input

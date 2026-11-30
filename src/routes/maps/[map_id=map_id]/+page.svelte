@@ -90,7 +90,7 @@
 		['Koordinatni sistem', c.raster_type === 'dtk25' ? epsg_names['EPSG:3912'] : (epsg_names[c.epsg] ?? c.epsg)],
 		['WGS84 na robu', c.edge_wgs84 ? 'Da' : 'Ne'],
 		[
-			'Označbe',
+			'Položaj označb',
 			c.layout === 'full_page' ? `Na karti, ${corner_names[c.box_corner ?? 'se']}` : 'Pod karto'
 		],
 		['Magnetni sever', c.mag_north ? 'Da' : ''],
@@ -216,7 +216,7 @@
 							class="btn variant-filled-primary"
 							href="{c.id}/cp_report.pdf"
 							download="{target_filename}_KT.pdf"
-							>Prenesi kontrolne točke <iconify-icon icon="mdi:download"></iconify-icon></a
+							>Prenesi poročilo KT <iconify-icon icon="mdi:download"></iconify-icon></a
 						>
 					{:else if !data.expired && cp_count > 0 && !report_promise}
 						<button class="btn variant-soft-primary" on:click={create_report}

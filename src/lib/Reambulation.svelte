@@ -209,7 +209,7 @@
 						<p>
 							<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
 							Karta je postavljena na sredino sloja, a se območje ne ujema povsem. Sloji so bili verjetno
-							ustvarjeni z drugim formatom karte ali drugačnim robom. Preveri format, merilo in postavitev.
+							ustvarjeni z drugim formatom karte ali drugačnim robom. Preveri format, merilo in usmerjenost.
 						</p>
 					</div>
 				{/if}
