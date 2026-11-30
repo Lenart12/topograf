@@ -121,29 +121,43 @@ function parse_range(v: unknown, cp_count: number): [number, number] {
   return [v[0], v[1]];
 }
 
+const style_ok = (k: string, x: unknown) =>
+  k === 'cp_font' ? ['sans', 'serif'].includes(x as string)
+    : k === 'cp_size' || k === 'cp_line_start_offset' ? typeof x === 'number' && x >= 0 && x <= 0.05
+      : typeof x === 'boolean';
+
+const point_style_ok = (k: string, x: unknown) =>
+  k === 'kind' ? (CP_KINDS as readonly string[]).includes(x as string)
+    : k === 'name' ? typeof x === 'string' && x.length <= MAX_CP_NAME
+      : k === 'connect_next' ? typeof x === 'boolean'
+        : typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+
+const is_object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+// Sheet 1's points: the style keys it has, and every point's position and look
+function check_points(v: Record<string, unknown>) {
+  for (const k of CP_STYLE_KEYS) if (k in v && !style_ok(k, v[k])) throw new Error('Slog kontrolnih točk je napačen');
+  for (const cp of v.cps as unknown[]) {
+    if (!is_object(cp) || !Number.isFinite(cp.e) || !Number.isFinite(cp.n)) throw new Error('Kontrolna točka je napačna');
+    for (const k of POINT_STYLE_KEYS)
+      if (k in cp && !(k === 'name' && cp.name == null) && !point_style_ok(k, cp[k])) throw new Error('Slog kontrolne točke je napačen');
+  }
+}
+
 // A sheet's own point style: style keys of control_points, and per point (by index) its own look
 function check_sheet_points(v: unknown, cp_count: number) {
   const wrong = () => { throw new Error('Slog kontrolnih točk na listu je napačen'); };
-  const is_object = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!is_object(v)) return wrong();
   for (const [k, x] of Object.entries(v)) {
     if (k === 'cps') continue;
-    if (!(CP_STYLE_KEYS as readonly string[]).includes(k)) wrong();
-    if (k === 'cp_font' ? !['sans', 'serif'].includes(x as string)
-      : k === 'cp_size' || k === 'cp_line_start_offset' ? !(typeof x === 'number' && x >= 0 && x <= 0.05)
-        : typeof x !== 'boolean') wrong();
+    if (!(CP_STYLE_KEYS as readonly string[]).includes(k) || !style_ok(k, x)) wrong();
   }
   if (v.cps === undefined) return v;
   if (!is_object(v.cps)) return wrong();
   for (const [i, style] of Object.entries(v.cps)) {
     if (!/^\d+$/.test(i) || Number(i) >= cp_count || !is_object(style)) wrong();
-    for (const [k, x] of Object.entries(style as Record<string, unknown>)) {
-      if (!(POINT_STYLE_KEYS as readonly string[]).includes(k)) wrong();
-      if (k === 'kind' ? !(CP_KINDS as readonly string[]).includes(x as string)
-        : k === 'name' ? !(typeof x === 'string' && x.length <= MAX_CP_NAME)
-          : k === 'connect_next' ? typeof x !== 'boolean'
-            : !(typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x))) wrong();
-    }
+    for (const [k, x] of Object.entries(style as Record<string, unknown>))
+      if (!(POINT_STYLE_KEYS as readonly string[]).includes(k) || !point_style_ok(k, x)) wrong();
   }
   return v;
 }
@@ -210,6 +224,7 @@ export class MapCreateRequest extends MapBaseRequest {
     // Same limits as create_map/dto.py: each point costs a report preview, far-off points only cost tile downloads
     if (this.control_points.cps.length > 100) throw new Error('Preveč kontrolnih točk (max 100)');
     if (this.control_points.cps.some((cp) => cp.name && cp.name.length > MAX_CP_NAME)) throw new Error(`Ime kontrolne točke je predolgo (max ${MAX_CP_NAME} znakov)`);
+    check_points(this.control_points as unknown as Record<string, unknown>);
     this.dmv125_folder = DMV125_FOLDER;
   }
 
