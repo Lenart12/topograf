@@ -227,8 +227,9 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
     west, south, east, north = bounds
     x0, y0 = GURS_TOP_LEFT
 
-    # Coarsest level that still gives target_px across the area (an A4 map at 317.5 DPI is ~3700 px wide)
-    wanted_res = (east - west) / target_px
+    # Coarsest level that still gives target_px across the area (an A4 map at 317.5 DPI is ~3700 px wide), and at most
+    # 2 × target_px² pixels in all, so a long narrow area does not fetch thousands of tiles
+    wanted_res = max(east - west, math.sqrt((east - west) * (north - south) / 2)) / target_px
     fine_enough = [l for l, res in GURS_LEVEL_RES.items() if res <= wanted_res]
     level = min(fine_enough) if fine_enough else max(GURS_LEVEL_RES)
     res = GURS_LEVEL_RES[level]
@@ -286,6 +287,25 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
     pt.step(1)
     return rasterio.plot.reshape_as_raster(np.asarray(mosaic))
 
+RASTER_CACHE_MAX_BYTES = 20 * 1024**3
+
+def save_mosaic(fn: str, mosaic: np.ndarray):
+    """Caches a mosaic, then drops the least recently used ones over RASTER_CACHE_MAX_BYTES: every new area adds one."""
+    write_atomic(fn, lambda f: np.save(f, mosaic))
+    files = []
+    for e in os.scandir(os.path.dirname(fn)):
+        with contextlib.suppress(FileNotFoundError): # Another map process may be trimming at the same time
+            if e.name.endswith('.npy'):
+                st = e.stat()
+                files.append((st.st_mtime, st.st_size, e.path))
+    total = sum(size for _, size, _ in files)
+    for _, size, path in sorted(files):
+        if total <= RASTER_CACHE_MAX_BYTES:
+            break
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+        total -= size
+
 def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust: int, bounds: tuple[float], pt: ProgressTracker = NoProgress, gurs_target_px: int = 3600):
     """
     Merges all the raster files in the folder that intersect with the given bounds.
@@ -298,12 +318,12 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         The bounds of the area to be merged. EPSG:3794
     """
 
+    # PAS and POF are put together from their cached tiles every time, a mosaic per area would only fill the disk
+    if raster_type in GURS_LAYERS:
+        return get_raster_map_gurs(raster_folder, raster_type, bounds, gurs_target_px, pt)
+
     pt.step(0)
     cache_key = {'raster_folder': os.path.abspath(raster_folder), 'bounds': bounds, 'zoom_adjust': zoom_adjust}
-    if raster_type in GURS_LAYERS:
-        cache_key['raster_type'] = raster_type.value # Both GURS layers share one URL
-        if gurs_target_px != 3600:
-            cache_key['gurs_target_px'] = gurs_target_px # Only when not default, keeps existing cache keys
     bounds_hash = get_cache_index(cache_key)
     raster_cache_fn = os.path.join(get_cache_dir('raster'), f'{bounds_hash}.npy')
 
@@ -320,13 +340,6 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         pt.step(1)
         return mosaic
 
-    if raster_type in GURS_LAYERS:
-        mosaic = get_raster_map_gurs(raster_folder, raster_type, bounds, gurs_target_px, pt.sub(0.1, 0.9))
-        write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
-        pt.step(1)
-        logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
-        return mosaic
-
     if raster_folder.startswith('https://'):
         max_zoom = {
             'osm': 19,
@@ -334,7 +347,7 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         }.get(raster_type, 19)
 
         mosaic = get_raster_map_tiles(raster_folder, zoom_adjust, max_zoom, bounds, pt.sub(0.1, 0.9))
-        write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
+        save_mosaic(raster_cache_fn, mosaic)
         pt.step(1)
         logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')
         return mosaic
@@ -376,7 +389,7 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         src_files_to_mosaic = [stack.enter_context(rasterio.open(fp)) for fp in pt.over_range(0.2, 0.8, selected_files)]
         mosaic, _ = rasterio.merge.merge(src_files_to_mosaic, bounds=bounds, nodata=255)
     pt.step(0.9)
-    write_atomic(raster_cache_fn, lambda f: np.save(f, mosaic))
+    save_mosaic(raster_cache_fn, mosaic)
     pt.step(1)
 
     logger.info(f'Created raster mosaic. - ({bounds_hash} - {mosaic.shape})')

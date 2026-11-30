@@ -105,6 +105,7 @@ export const GURS_MAX_DETAIL_RES = 0.28;
 
 // m/px that PAS and POF will be fetched at for the current area
 export const gurs_res = derived(base_request, (r) => {
-  const wanted = (r.map_e - r.map_w) / 3600;
+  const [w, h] = [r.map_e - r.map_w, r.map_n - r.map_s];
+  const wanted = Math.max(w, Math.sqrt((w * h) / 2)) / 3600;
   return GURS_LEVEL_RES.find((res) => res <= wanted) ?? GURS_LEVEL_RES[GURS_LEVEL_RES.length - 1];
 });
