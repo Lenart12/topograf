@@ -61,7 +61,7 @@
 				<div>
 					<h4 class="h4">Velikost in merilo</h4>
 					<p>
-						Izbereš lahko A5, A4, A3 ali velikost po meri (širina 14–100 cm, višina 10–100 cm) ter
+						Izbereš lahko A5, A4, A3 ali velikost po meri (širina vsaj 14 cm, višina vsaj 10 cm, največ A2: 42 × 59,4 cm) ter
 						ležečo ali pokončno postavitev. Večje merilo (npr. 1:10000) pomeni manjše območje z več
 						podrobnostmi. Na papirju, ožjem od 20 cm, je naslov v svoji vrstici nad merilom in viri,
 						zato je sama karta nekoliko nižja.

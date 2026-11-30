@@ -26,7 +26,7 @@ Topograf je uporabniku prijazno orodje za ustvarjanje lepih topografskih zemljev
 - **Prilagodljive mreže**: Dodajte koordinatne mreže v različnih koordinatnih sistemih
 - **Oznake kontrolnih točk**: Poudarite specifične lokacije z lastnimi oznakami
 - **Postavitev označb**: Naslov, merilo in viri pod karto ali v okvirju na karti, ki zapolni celo stran
-- **Izvoz v PDF**: Prenesite visokokakovostne zemljevide, pripravljene za tiskanje (A5, A4, A3 ali po meri do 100 cm). PDF je georeferenciran, zato ga lahko odprete v QGIS ali v GPS aplikaciji na telefonu in na njem vidite svoj položaj
+- **Izvoz v PDF**: Prenesite visokokakovostne zemljevide, pripravljene za tiskanje (A5, A4, A3 ali po meri do A2). PDF je georeferenciran, zato ga lahko odprete v QGIS ali v GPS aplikaciji na telefonu in na njem vidite svoj položaj
 - **Poročilo kontrolnih točk** (izbirno): Ločen PDF s pregledom poti in povezavo do karte, višinskim profilom in časovnico (razdalje, vzponi, časi hoje) ter kartico za vsako točko s koordinatami (D96/TM in WGS84), nadmorsko višino in pobližano sliko lokacije. Besedilo v PDF je mogoče označiti in iskati. Poročilo lahko dodate tudi kasneje, na strani že ustvarjene karte.
 
 ## Kako deluje

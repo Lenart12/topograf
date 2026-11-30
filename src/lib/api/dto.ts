@@ -90,6 +90,8 @@ export const SHEET_KEYS = [
 export const SHEET_FILE_KEYS = ['slikal', 'slikad', 'reambulation_layers'] as const;
 export const CP_STYLE_KEYS = ['cp_size', 'cp_name_shadow', 'cp_center_dot', 'cp_line_start_offset', 'cp_font'] as const;
 export const MAX_CP_NAME = 30;
+// Largest paper, A2 either way round, long and short side in cm. Same as MAX_PAPER_M in create_map/dto.py
+export const MAX_PAPER_CM = [59.4, 42] as const;
 export const CP_KINDS = ['circle', 'triangle', 'directed_triangle', 'finish', 'dot', 'skip', 'point'] as const;
 // A point's look, by its index in control_points.cps; its position is the same on every sheet
 export const POINT_STYLE_KEYS = ['name', 'kind', 'color', 'color_line', 'connect_next'] as const;

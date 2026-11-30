@@ -2,7 +2,7 @@ import { TEMP_FOLDER, DTK25_FOLDER, DTK50_FOLDER, DTK10_FOLDER, DTK5_FOLDER, DMV
 import fs from "node:fs";
 import { TopoFormData, get_request_id } from "./validation_util";
 import type { PathLike } from "node:fs";
-import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME, CP_KINDS } from "./dto";
+import { SHEET_KEYS, SHEET_FILE_KEYS, CP_STYLE_KEYS, POINT_STYLE_KEYS, MAX_CP_NAME, CP_KINDS, MAX_PAPER_CM } from "./dto";
 import type { RasterType, ControlPointsConfig, Layout, BoxCorner } from "./dto"
 import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
@@ -63,8 +63,9 @@ class MapBaseRequest {
     })()
     this.map_size_w_m = fd.get_number('map_size_w_m');
     this.map_size_h_m = fd.get_number('map_size_h_m');
-    if (this.map_size_w_m > 1) throw new Error('Velikost karte je prevelika (širina, max 100 cm)');
-    if (this.map_size_h_m > 1) throw new Error('Velikost karte je prevelika (višina, max 100 cm)');
+    const [long, short] = MAX_PAPER_CM.map((cm) => cm / 100);
+    if (Math.max(this.map_size_w_m, this.map_size_h_m) > long || Math.min(this.map_size_w_m, this.map_size_h_m) > short)
+      throw new Error('Velikost karte je prevelika (največ A2, 42 × 59,4 cm)');
     if (this.map_size_w_m < 0.14) throw new Error('Velikost karte je premajhna (širina, min 14 cm)'); // Narrower footers overlap
     if (this.map_size_h_m < 0.1) throw new Error('Velikost karte je premajhna (višina, min 10 cm)');
     this.output_folder = TEMP_FOLDER;

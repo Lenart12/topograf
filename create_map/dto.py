@@ -55,6 +55,9 @@ class ControlPointsConfig(BaseModel):
 Layout = Literal["footer", "full_page"]
 
 
+MAX_PAPER_M = (0.594, 0.42)  # A2 either way round, long and short side. Same as MAX_PAPER_CM in src/lib/api/dto.ts
+
+
 class MapBaseRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -83,6 +86,9 @@ class MapBaseRequest(BaseModel):
             raise ValueError('map_w >= map_e')
         if self.map_s >= self.map_n:
             raise ValueError('map_s >= map_n')
+        sides = sorted((self.map_size_w_m, self.map_size_h_m), reverse=True)
+        if any(side > max_side for side, max_side in zip(sides, MAX_PAPER_M)):
+            raise ValueError('Velikost karte je prevelika (največ A2, 42 × 59,4 cm)')
         return self
 
     @field_validator("epsg")
@@ -91,20 +97,6 @@ class MapBaseRequest(BaseModel):
         import re
         if not re.match(r'^EPSG:\d+$|^Brez$', v):
             raise ValueError('Koordinatni sistem je napačen (EPSG:xxxx ali Brez)')
-        return v
-
-    @field_validator('map_size_w_m')
-    @classmethod
-    def validate_map_size_w(cls, v: float) -> float:
-        if v > 1:
-            raise ValueError('Velikost karte je prevelika (širina, max 100 cm)')
-        return v
-
-    @field_validator('map_size_h_m')
-    @classmethod
-    def validate_map_size_h(cls, v: float) -> float:
-        if v > 1:
-            raise ValueError('Velikost karte je prevelika (višina, max 100 cm)')
         return v
 
     @field_validator('zoom_adjust')

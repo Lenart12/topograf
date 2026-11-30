@@ -4,6 +4,7 @@
 	import { active_sheet, add_sheet, MAX_SHEETS, remove_sheet, sheets } from '$lib/sheets';
 	import SheetField from '$lib/SheetField.svelte';
 	import proj4 from '$lib/proj';
+	import { MAX_PAPER_CM } from '$lib/api/dto';
 
 	const sizes = [
 		['a5', 'A5'],
@@ -69,9 +70,9 @@
 
 	$: custom_size_valid =
 		$map_settings.custom_w_cm >= 14 &&
-		$map_settings.custom_w_cm <= 100 &&
 		$map_settings.custom_h_cm >= 10 &&
-		$map_settings.custom_h_cm <= 100;
+		Math.max($map_settings.custom_w_cm, $map_settings.custom_h_cm) <= MAX_PAPER_CM[0] &&
+		Math.min($map_settings.custom_w_cm, $map_settings.custom_h_cm) <= MAX_PAPER_CM[1];
 </script>
 
 <AccordionItem open>
@@ -178,7 +179,7 @@
 							class="input w-24 p-2"
 							type="number"
 							min="14"
-							max="100"
+							max={MAX_PAPER_CM[0]}
 							step="0.1"
 							aria-label="Širina papirja v cm"
 							bind:value={$map_settings.custom_w_cm}
@@ -188,14 +189,14 @@
 							class="input w-24 p-2"
 							type="number"
 							min="10"
-							max="100"
+							max={MAX_PAPER_CM[0]}
 							step="0.1"
 							aria-label="Višina papirja v cm"
 							bind:value={$map_settings.custom_h_cm}
 						/>
 					</div>
 					{#if !custom_size_valid}
-						<p class="text-error-500 text-sm">Širina mora biti 14–100 cm, višina 10–100 cm.</p>
+						<p class="text-error-500 text-sm">Širina mora biti vsaj 14 cm, višina vsaj 10 cm, papir največ A2 (42 × 59,4 cm).</p>
 					{/if}
 				</SheetField>
 			{:else}
