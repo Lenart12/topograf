@@ -929,8 +929,8 @@ def map_reambulation(r: dto.MapReambulationRequest, pt: ProgressTracker = NoProg
     file_bounds = '_'.join(f'{v:.10g}' for v in bounds) # 447136.0 -> 447136, keeps decimals when there are any
 
     work_dir = get_cache_dir('create_reambulation')
-    this_work_dir = os.path.join(work_dir, r.id)
-    os.makedirs(this_work_dir, exist_ok=True)
+    this_work_dir = os.path.join(work_dir, f'{r.id}.{os.getpid()}') # Identical requests may run at the same time
+    os.makedirs(this_work_dir)
 
     pt.msg('Shranjevanje slojev')
     images = {'reambulacija': reambulation_img, 'osnova': raster_img, **extra_layers}

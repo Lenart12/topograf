@@ -52,8 +52,7 @@ def get_raster_map_bounds(raster_folder: str, pt: ProgressTracker = NoProgress):
         with rasterio.open(fp) as src:
             bounds[filename] = [*src.bounds]
 
-    with open(bounds_cache_fn, 'w') as f:
-        json.dump(bounds, f)
+    write_atomic(bounds_cache_fn, lambda f: f.write(json.dumps(bounds).encode()))
 
     pt.step(1)
     logger.info(f'Discovered raster bounds. - ({folder_hash})')
@@ -264,9 +263,7 @@ def get_raster_map_gurs(url: str, raster_type: dto.RasterType, bounds: tuple[flo
             response.raise_for_status()
             if not response.headers.get('Content-Type', '').startswith('image/'):
                 raise ProgressError('Strežnik GURS ni vrnil slike')
-            with open(fn + '.part', 'wb') as f:
-                f.write(response.content)
-            os.replace(fn + '.part', fn)
+            write_atomic(fn, lambda f: f.write(response.content))
         return Image.open(fn).convert('RGB')
 
     mosaic = Image.new('RGB', ((col1 - col0 + 1) * GURS_TILE_PX, (row1 - row0 + 1) * GURS_TILE_PX), 'white')

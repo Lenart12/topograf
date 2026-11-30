@@ -56,15 +56,8 @@ logger.setLevel(logging.DEBUG)
 OUTPUT_DIR = os.path.join(tempfile.gettempdir(), '.create_map_cache')
 
 def get_cache_dir(folder: str = ''):
-    cache_dir = OUTPUT_DIR
-    if not os.path.exists(cache_dir):
-        os.makedirs(cache_dir)
-
-    if folder:
-        cache_dir = os.path.join(cache_dir, folder)
-        if not os.path.exists(cache_dir):
-            os.makedirs(cache_dir)
-
+    cache_dir = os.path.join(OUTPUT_DIR, folder)
+    os.makedirs(cache_dir, exist_ok=True) # Other map processes create the same folders
     return cache_dir
 
 def get_cache_index(o: dict):

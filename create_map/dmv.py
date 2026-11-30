@@ -1,6 +1,6 @@
 import json
 import os
-from common import logger, USE_CACHE, get_cache_dir, get_cache_index
+from common import logger, USE_CACHE, get_cache_dir, get_cache_index, write_atomic
 
 class DMV:
     xyz_e0 = 364629 # Easting of the origin point in the DMV system
@@ -49,8 +49,7 @@ def dmv_get_bounds(dmv125_folder):
 
     # Save the bounds to the cache
     if USE_CACHE:
-        with open(cache_file, 'w') as f:
-            json.dump(bounds, f)
+        write_atomic(cache_file, lambda f: f.write(json.dumps(bounds).encode()))
 
     DMV.loaded_bounds = (dmv125_folder, bounds)
 
