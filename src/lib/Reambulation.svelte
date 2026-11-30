@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { error_text } from '$lib';
 	import { AccordionItem } from '@skeletonlabs/skeleton';
 	import ReambulationInstructions from '$lib/ReambulationInstructions.svelte';
 	import { FormatMapReambulationRequest } from '$lib/api/dto';
@@ -149,7 +150,7 @@
 								</p>
 								<cite
 									><iconify-icon icon="material-symbols:chat-error-sharp"></iconify-icon>
-									{error.message}</cite
+									{error_text(error)}</cite
 								>
 							</div>
 							<div class="flex justify-center w-100% mt-4">
@@ -193,6 +194,12 @@
 								title="Postavi karto na območje sloja"
 								on:click={() => move_to_layer(bounds)}
 								><iconify-icon icon="mdi:crosshairs-gps"></iconify-icon></button
+							>
+						{:else if !bounds && !file.name.endsWith('.pgw')}
+							<span
+								class="flex text-warning-500"
+								title="Položaja sloja ni mogoče prebrati: ime naj se konča z -Z_J_V_S ali dodaj datoteko .pgw"
+								><iconify-icon icon="material-symbols:warning-outline"></iconify-icon></span
 							>
 						{/if}
 					</svelte:fragment>

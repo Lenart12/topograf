@@ -69,6 +69,9 @@
 	$: snapshot($request_key, prefill_loaded);
 	$: source_stale = source_key !== '' && $request_key !== source_key;
 
+	// Leaving the page loses the points (an edited map's own settings can be opened again)
+	$: unsaved = $control_points.length > 0 && (source_key === '' || source_stale);
+
 	// A stored sheet's values as map settings
 	type Conf = NonNullable<PageData['prefill']>;
 	function settings_of(c: Conf) {
@@ -187,6 +190,8 @@
 	<meta property="twitter:image" content="{data.request_origin}/topograf-logo.webp" />
 </svelte:head>
 
+<svelte:window on:beforeunload={(e) => unsaved && e.preventDefault()} />
+
 <main>
 	<div class="container mx-auto p-0 md:p-8">
 		<div class="card inline-block w-full px-0 pb-4 md:p-8">
@@ -199,7 +204,7 @@
 				{#if data.prefill && !source_stale}
 					<div class="variant-soft-primary p-4 mt-2 rounded-container-token">
 						<p>
-							Nastavitve so prevzete s <a class="anchor" href="/maps/{data.prefill.id}">karte</a>.
+							Nastavitve so prevzete s <a class="anchor" href="/maps/{data.prefill.id}" target="_blank">karte</a>.
 							Ob spremembah se ustvari nova karta, obstoječa ostane.
 						</p>
 					</div>
@@ -254,6 +259,8 @@
 											- Predlagan naslov: {suggested_title}
 											<button
 												class="btn p-0 variant-filled-surface"
+												aria-label="Uporabi predlagan naslov"
+												title="Uporabi predlagan naslov"
 												on:click={() => {
 													$markings.naslov1 = suggested_title;
 													title_edited = false;

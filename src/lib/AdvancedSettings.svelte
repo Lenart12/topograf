@@ -34,7 +34,7 @@
 					/>
 					<label
 						for="raster_dtk50"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'dtk50'}
 						>DTK50 (2017-2025)</label
 					>
@@ -48,7 +48,7 @@
 					/>
 					<label
 						for="raster_dtk25"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'dtk25'}>DTK25 (1996)</label
 					>
 
@@ -61,7 +61,7 @@
 					/>
 					<label
 						for="raster_dtk10"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'dtk10'}>DTK10 (1994)</label
 					>
 
@@ -74,7 +74,7 @@
 					/>
 					<label
 						for="raster_dtk5"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'dtk5'}>DTK5 (1994)</label
 					>
 
@@ -87,7 +87,7 @@
 					/>
 					<label
 						for="raster_pas"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'pas'}
 						>Lidar senčenje (PAS)</label
 					>
@@ -101,7 +101,7 @@
 					/>
 					<label
 						for="raster_pof"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'pof'}>Ortofoto (POF)</label
 					>
 
@@ -114,7 +114,7 @@
 					/>
 					<label
 						for="raster_otm"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'otm'}>OpenTopoMap</label
 					>
 
@@ -127,7 +127,7 @@
 					/>
 					<label
 						for="raster_osm"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == 'osm'}>OpenStreetMap</label
 					>
 
@@ -140,7 +140,7 @@
 					/>
 					<label
 						for="raster_brez"
-						class="p-2"
+						class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 						class:variant-filled-primary={$map_settings.raster_type == ''}>Brez</label
 					>
 				</div>
@@ -169,7 +169,7 @@
 						/>
 						<label
 							for="zoom_adjust_0"
-							class="p-2"
+							class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 							class:variant-filled-primary={$map_settings.zoom_adjust == 0}>Navadno</label
 						>
 						<input
@@ -181,7 +181,7 @@
 						/>
 						<label
 							for="zoom_adjust_1"
-							class="p-2"
+							class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 							class:variant-filled-primary={$map_settings.zoom_adjust == 1}>Bolj natančno</label
 						>
 						<input
@@ -193,7 +193,7 @@
 						/>
 						<label
 							for="zoom_adjust--1"
-							class="p-2"
+							class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 							class:variant-filled-primary={$map_settings.zoom_adjust == -1}>Manj natančno</label
 						>
 					</div>
@@ -225,7 +225,7 @@
 							/>
 							<label
 								for="epsg_d96_tm"
-								class="p-2"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.epsg == 'EPSG:3794'}
 								>D96/TM (EPSG:3794)</label
 							>
@@ -238,7 +238,7 @@
 							/>
 							<label
 								for="epsg_d48_gk"
-								class="p-2"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.epsg == 'EPSG:3912'}
 								>D48/GK (EPSG:3912)</label
 							>
@@ -251,7 +251,7 @@
 							/>
 							<label
 								for="epsg_slovenia_1996"
-								class="p-2"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.epsg == 'EPSG:8687'}
 								>Slovenia 1996 / UTM zone 33N (EPSG:8687)</label
 							>
@@ -264,7 +264,7 @@
 							/>
 							<label
 								for="epsg_wgs_84"
-								class="p-2"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.epsg == 'EPSG:32633'}
 								>WGS 84 / UTM zone 33N (EPSG:32633)</label
 							>
@@ -277,7 +277,7 @@
 							/>
 							<label
 								for="epsg_brez"
-								class="p-2"
+								class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.epsg == 'Brez'}>Brez</label
 							>
 						</div>
@@ -299,6 +299,7 @@
 						<div>
 							<SlideToggle
 								name="edge_wgs84"
+								label="WGS84 na robu"
 								bind:checked={$map_settings.edge_wgs84}
 								rounded="rounded-none"
 								size="sm"
@@ -319,6 +320,7 @@
 						<div>
 							<SlideToggle
 								name="mag_north"
+								label="Magnetni sever"
 								bind:checked={$map_settings.mag_north}
 								rounded="rounded-none"
 								size="sm"
@@ -342,6 +344,7 @@
 							<div>
 								<SlideToggle
 									name="pas_mix_on"
+									label="Mešanje lidar senčenja"
 									bind:checked={$map_settings.pas_mix_on}
 									rounded="rounded-none"
 									size="sm"

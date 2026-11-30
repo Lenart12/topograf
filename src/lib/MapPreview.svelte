@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { error_text } from '$lib';
 	import type { Map, LatLngTuple, Layer, Marker, Polyline } from 'leaflet';
 	import LeafletMap from './LeafletMap.svelte';
 	import CpMarker from './CpMarker.svelte';
@@ -384,7 +385,7 @@
 					<iconify-icon icon="material-symbols:warning-outline"></iconify-icon>
 					Ups, prišlo je do napake.
 				</p>
-				<cite>{error.message}</cite>
+				<cite>{error_text(error)}</cite>
 			</div>
 			<div class="flex justify-center w-100% mt-4">
 				<button

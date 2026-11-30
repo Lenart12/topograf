@@ -64,6 +64,9 @@
 		});
 	}
 
+	const confirm_all = (what: string) =>
+		confirm(`Nastavim ${what} vsem ${$control_points.length} točkam? Njihove lastne nastavitve se izgubijo.`);
+
 	let import_error = '';
 	async function load_cps_json(event: Event) {
 		const input = event.target as HTMLInputElement;
@@ -81,6 +84,7 @@
 			return;
 		}
 
+		if ($control_points.length && !confirm('Uvoz zamenja obstoječe kontrolne točke. Nadaljujem?')) return;
 		import_cps_file(json);
 
 		if (json.bounds) {
@@ -149,6 +153,8 @@
 									<label slot="label" for="cp_name_shadow">Bela obroba imena KT</label>
 									<SlideToggle
 										name="cp_name_shadow"
+										id="cp_name_shadow"
+										label="Bela obroba imena KT"
 										bind:checked={$cp_settings.name_shadow}
 										rounded="rounded-none"
 										size="sm"
@@ -167,6 +173,8 @@
 									<label slot="label" for="cp_center_dot">Pika v središču KT</label>
 									<SlideToggle
 										name="cp_center_dot"
+										id="cp_center_dot"
+										label="Pika v središču KT"
 										bind:checked={$cp_settings.center_dot}
 										rounded="rounded-none"
 										size="sm"
@@ -197,6 +205,8 @@
 									<label for="cp_report">Ustvari poročilo KT</label>
 									<SlideToggle
 										name="cp_report"
+										id="cp_report"
+										label="Ustvari poročilo KT"
 										bind:checked={$cp_settings.report}
 										rounded="rounded-none"
 										size="sm"
@@ -231,6 +241,7 @@
 								<button
 									class="btn btn-sm variant-soft"
 									on:click={() => {
+										if (!confirm_all('vrsto')) return;
 										$control_points = $control_points.map((cp, i) => {
 											cp.options.kind =
 												$cp_settings.default_kind == 'auto'
@@ -243,7 +254,7 @@
 											return cp;
 										});
 									}}
-									>Nastavi vsem <iconify-icon icon="mdi:check-all"></iconify-icon>
+									>Nastavi vsem točkam <iconify-icon icon="mdi:check-all"></iconify-icon>
 								</button>
 							</div>
 
@@ -258,12 +269,13 @@
 								<button
 									class="btn btn-sm variant-soft"
 									on:click={() => {
+										if (!confirm_all('barvo')) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.color = $cp_settings.default_color;
 											return cp;
 										});
 									}}
-									>Nastavi vsem <iconify-icon icon="mdi:check-all"></iconify-icon>
+									>Nastavi vsem točkam <iconify-icon icon="mdi:check-all"></iconify-icon>
 								</button>
 							</div>
 
@@ -271,6 +283,8 @@
 								<label for="cp_default_connect">Povezava z naslednjim:</label>
 								<SlideToggle
 									name="cp_default_connect"
+									id="cp_default_connect"
+									label="Povezava z naslednjim"
 									rounded="rounded-none"
 									size="sm"
 									background="variant-soft"
@@ -280,12 +294,13 @@
 								<button
 									class="btn btn-sm variant-soft"
 									on:click={() => {
+										if (!confirm_all('povezavo')) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.connect_next = $cp_settings.default_connect;
 											return cp;
 										});
 									}}
-									>Nastavi vsem <iconify-icon icon="mdi:check-all"></iconify-icon>
+									>Nastavi vsem točkam <iconify-icon icon="mdi:check-all"></iconify-icon>
 								</button>
 							</div>
 
@@ -300,12 +315,13 @@
 								<button
 									class="btn btn-sm variant-soft"
 									on:click={() => {
+										if (!confirm_all('barvo povezave')) return;
 										$control_points = $control_points.map((cp) => {
 											cp.options.color_line = $cp_settings.default_line_color;
 											return cp;
 										});
 									}}
-									>Nastavi vsem <iconify-icon icon="mdi:check-all"></iconify-icon>
+									>Nastavi vsem točkam <iconify-icon icon="mdi:check-all"></iconify-icon>
 								</button>
 							</div>
 
@@ -404,6 +420,8 @@
 										{#if !is_first}
 											<button
 												class="btn variant-filled-primary"
+												aria-label="Premakni gor"
+												title="Premakni gor"
 												on:click|stopPropagation={() => swap_cp(i, i - 1)}
 											>
 												<iconify-icon icon="mdi:arrow-up"></iconify-icon>
@@ -412,6 +430,8 @@
 										{#if !is_last}
 											<button
 												class="btn variant-filled-primary"
+												aria-label="Premakni dol"
+												title="Premakni dol"
 												on:click|stopPropagation={() => swap_cp(i, i + 1)}
 											>
 												<iconify-icon icon="mdi:arrow-down"></iconify-icon>
@@ -419,6 +439,8 @@
 										{/if}
 										<button
 											class="btn variant-filled-error"
+											aria-label="Odstrani točko"
+											title="Odstrani točko"
 											on:click|stopPropagation={() => remove_cp(i)}
 										>
 											<iconify-icon icon="mdi:map-marker-remove-variant"></iconify-icon>
@@ -517,6 +539,8 @@
 											>
 											<SlideToggle
 												name="cp_connect_next_{cp.id}"
+												id="cp_connect_next_{cp.id}"
+												label="Povezava z naslednjim"
 												checked={cp.options.connect_next}
 												on:change={() => set_connect_next(i, !cp.options.connect_next)}
 												rounded="rounded-none"
@@ -551,7 +575,12 @@
 			</Accordion>
 			<div class="flex flex-row flex-wrap gap-2 items-center">
 				{#if $control_points.length > 0}
-					<button class="btn variant-filled-error" on:click={clear_cps}>
+					<button
+						class="btn variant-filled-error"
+						on:click={() =>
+							confirm(`Odstranim vse kontrolne točke (${$control_points.length})? Tega ni mogoče razveljaviti.`) &&
+							clear_cps()}
+					>
 						<iconify-icon icon="mdi:map-marker-remove-variant"></iconify-icon> Odstrani vse kontrolne
 						točke
 					</button>

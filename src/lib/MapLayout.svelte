@@ -143,6 +143,7 @@
 					<div>
 						<SlideToggle
 							name="sheet_label"
+							label="Oštevilči liste"
 							bind:checked={$map_settings.sheet_label}
 							rounded="rounded-none"
 							size="sm"
@@ -166,7 +167,7 @@
 						/>
 						<label
 							for="velikost_{value}"
-							class="p-2"
+							class="p-2 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 							class:variant-filled-primary={$map_settings.velikost == value}>{label}</label
 						>
 					{/each}
@@ -215,7 +216,7 @@
 							/>
 							<label
 								for="postavitev_{value}"
-								class="p-2 flex items-center gap-1"
+								class="p-2 flex items-center gap-1 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								class:variant-filled-primary={$map_settings.postavitev == value}
 								><iconify-icon {icon}></iconify-icon>{label}</label
 							>
@@ -261,7 +262,7 @@
 						/>
 						<label
 							for="layout_{value}"
-							class="p-2 flex items-center gap-1"
+							class="p-2 flex items-center gap-1 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 							class:variant-filled-primary={$map_settings.layout == value}
 							><iconify-icon {icon}></iconify-icon>{label}</label
 						>
@@ -283,7 +284,7 @@
 							/>
 							<label
 								for="box_corner_{value}"
-								class="p-2 flex items-center h-10"
+								class="p-2 flex items-center h-10 [input:focus-visible+&]:ring-2 [input:focus-visible+&]:ring-primary-300"
 								title={label}
 								aria-label={label}
 								class:variant-filled-primary={$map_settings.box_corner == value}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { error_text } from '$lib';
 	import { get } from 'svelte/store';
 	import { FormatMapCreateRequest, SHEET_KEYS, type ControlPointsConfig } from '$lib/api/dto';
 	import {
@@ -105,7 +106,7 @@
 			created_key = key;
 			created_at = new Date().toLocaleTimeString('sl-SI', { hour: '2-digit', minute: '2-digit' });
 		} catch (e) {
-			create_error = e instanceof Error ? e.message : `${e}`;
+			create_error = error_text(e);
 		} finally {
 			creating = false;
 		}

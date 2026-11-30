@@ -36,7 +36,7 @@
       // 408: no change within the long-poll window (e.g. waiting in the queue), just ask again
       if (progress_request.status === 408) continue;
       if (!progress_request.ok) {
-        console.error('Progress fetch failed', progress_request);
+        message = 'Napredka ni mogoče prikazati, obdelava teče naprej';
         break;
       }
       current_progress = await progress_request.json() as ProgressProccess;
@@ -44,7 +44,7 @@
         break;
       }
       progress = current_progress.progress;
-      message = current_progress.message ?? message;
+      message = current_progress.error ?? current_progress.message ?? message;
     }
   }
 

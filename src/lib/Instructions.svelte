@@ -26,7 +26,7 @@
 						točke.
 					</li>
 					<li>
-						Klikni <i>Ustvari karto</i>. Ko je karta pripravljena, se odpre v novem zavihku, kjer jo
+						Klikni <i>Ustvari karto</i>. Ko je karta pripravljena, klikni <i>Odpri karto</i> (odpre se v novem zavihku), kjer jo
 						lahko preneseš ali deliš povezavo do nje. PDF karte hranimo 6 mesecev.
 					</li>
 				</ol>
