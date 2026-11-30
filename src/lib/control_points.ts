@@ -7,7 +7,8 @@ import {
 	MAX_SHEETS,
 	sheet_list,
 	sheet_object,
-	sheet_values
+	sheet_values,
+	sheets
 } from './sheets';
 import {
 	CP_STYLE_KEYS,
@@ -48,8 +49,19 @@ export const cp_settings = sheet_object('cp_settings', CP_SETTINGS, [
 
 let next_id = 0;
 
+// Sheet ranges are point indices: after the course changes, f gives each range's new first and last index
+function update_ranges(f: (first: number, last: number) => [number, number]) {
+	const n = get(control_points).length;
+	sheets.update((ss) =>
+		ss.map((s) => (s.cp_range ? { ...s, cp_range: sheet_range(f(...s.cp_range), n) } : s))
+	);
+}
+
+// A sheet that ends on the last point also draws a point added after it
 export function add_cp(options: ControlPointOptions) {
+	const last = get(control_points).length - 1;
 	control_points.update((cps) => [...cps, { id: next_id++, options: { ...options } }]);
+	update_ranges((first, l) => [first, l >= last ? last + 1 : l]);
 }
 
 // New point at (e, n) with the "Nastavitve novih KT" defaults
@@ -88,10 +100,15 @@ export function swap_cp(i: number, j: number) {
 
 export function remove_cp(i: number) {
 	control_points.update((cps) => cps.filter((_, j) => j !== i));
+	update_ranges((first, last) => {
+		const f = first > i ? first - 1 : first;
+		return [f, Math.max(f, last >= i ? last - 1 : last)];
+	});
 }
 
 export function clear_cps() {
 	control_points.set([]);
+	update_ranges((first, last) => [first, last]); // No points, so every range is dropped
 }
 
 // The point settings from a control points JSON or a map's conf.json, s for what it leaves out
