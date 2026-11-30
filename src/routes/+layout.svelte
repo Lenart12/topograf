@@ -10,7 +10,8 @@
 	use_modal(getModalStore());
 </script>
 
-<Modal buttonTextCancel="Prekliči" buttonTextConfirm="Potrdi" buttonPositive="variant-filled-primary" />
+<!-- Above Leaflet's map controls (z-index 1000) -->
+<Modal zIndex="z-[1001]" buttonTextCancel="Prekliči" buttonTextConfirm="Potrdi" buttonPositive="variant-filled-primary" />
 
 <!-- App Shell -->
 <AppShell>
