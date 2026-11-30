@@ -25,14 +25,15 @@ export const handle: Handle = async ({ event, resolve }) => {
     return error(429, 'Preveč zahtev');
   }
 
-  const path = event.url.pathname;
-  if ((path === '/admin' || path.startsWith('/admin/')) && path !== '/admin/login' && !session_ok(event.cookies.get(SESSION_COOKIE))) {
+  // By the matched route, which covers every encoding of the path the router accepts
+  const route = event.route.id ?? '';
+  if ((route === '/admin' || route.startsWith('/admin/')) && route !== '/admin/login' && !session_ok(event.cookies.get(SESSION_COOKIE))) {
     redirect(303, '/admin/login');
   }
 
   const response = await resolve(event);
   // Kept out of search results but still fetchable, so link previews keep their thumbnail
-  if (path.startsWith('/maps/')) response.headers.set('X-Robots-Tag', 'noindex');
+  if (route.startsWith('/maps/')) response.headers.set('X-Robots-Tag', 'noindex');
   return response;
 }
 
