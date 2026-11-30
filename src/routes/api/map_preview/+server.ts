@@ -3,11 +3,13 @@ import { RateLimiter } from 'sveltekit-rate-limiter/server';
 import { MapPreviewRequest } from '$lib/api/validation';
 import { runCreateMapPy } from '$lib/api/execute';
 import { dev } from '$app/environment';
+import { MAX_SHEETS } from '$lib/sheets';
 import { MapPreviewProgress, ProgressError } from '$lib/api/progress_tracker';
 
+// One preview refresh asks for every sheet, so a map with the most sheets still gets 5 refreshes a minute
 const limiter = new RateLimiter({
-  IP: [40, 'h'],
-  IPUA: [5, 'm'],
+  IP: [40 * MAX_SHEETS, 'h'],
+  IPUA: [5 * MAX_SHEETS, 'm'],
 });
 
 export async function POST(event) {
