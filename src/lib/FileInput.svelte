@@ -10,7 +10,10 @@
 	// bind:files only reads the input, this also shows files set from code (restored from an existing map or removed)
 	$: if (input) input.files = files ?? new DataTransfer().files;
 
-	$: shown = [...(files ?? [])].filter((f) => ![...sidecars.values()].includes(f));
+	// By name, the order layers are drawn in (the last on top)
+	$: shown = [...(files ?? [])]
+		.filter((f) => ![...sidecars.values()].includes(f))
+		.sort((a, b) => (a.name < b.name ? -1 : 1));
 
 	function remove(...gone: (File | undefined)[]) {
 		const dt = new DataTransfer();
