@@ -30,7 +30,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     redirect(303, '/admin/login');
   }
 
-  return await resolve(event);
+  const response = await resolve(event);
+  // Kept out of search results but still fetchable, so link previews keep their thumbnail
+  if (path.startsWith('/maps/')) response.headers.set('X-Robots-Tag', 'noindex');
+  return response;
 }
 
 export const handleError: HandleServerError = async ({ error, event, status, message }) => {
