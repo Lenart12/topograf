@@ -63,13 +63,13 @@ export async function POST(event) {
   }
 
   try {
-    await runCreateMapPy(validated, ...pt);
+    await runCreateMapPy(validated, event.getClientAddress(), ...pt);
     const png = await fs.promises.readFile(output_file);
     return new Response(png, { headers: { 'Content-Type': 'image/jpeg' } });
   } catch (error) {
     if (error instanceof ProgressError) {
       console.error(`[${validated.id}] Progress error: ${error.message}`);
-      return new Response(error.message, { status: 400 });
+      return new Response(error.message, { status: error.status });
     }
     return new Response("Interna napaka pri ustvarjanju karte", { status: 500 });
   } finally {

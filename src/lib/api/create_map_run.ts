@@ -50,13 +50,13 @@ export async function run_create_map(event: RequestEvent, validated: MapCreateRe
 
   try {
     await validated.write_uploads();
-    await runCreateMapPy(validated, ...pt);
+    await runCreateMapPy(validated, event.getClientAddress(), ...pt);
     console.log(`[${validated.id}] Map created`);
     return new Response(validated.id);
   } catch (error) {
     if (error instanceof ProgressError) {
       console.error(`[${validated.id}] Progress error: ${error.message}`);
-      return new Response(error.message, { status: 400 });
+      return new Response(error.message, { status: error.status });
     }
     console.error(error);
     return new Response('Interna napaka pri ustvarjanju karte', { status: 500 });

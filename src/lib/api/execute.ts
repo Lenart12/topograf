@@ -25,13 +25,29 @@ if (!fs.existsSync(script_path)) {
 }
 
 const concurrent_execution_limit = pLimit(parseInt(MAX_MAPPERS) || 2);
-// A hung job would hold its worker forever, far longer than the largest map needs (per sheet)
-const JOB_TIMEOUT_MS = 15 * 60 * 1000;
+// A hung job would hold its worker forever. Five A3 sheets take about 5 minutes, an A2 sheet about 2
+const JOB_TIMEOUT_MS = 10 * 60 * 1000;
+const EXTRA_SHEET_TIMEOUT_MS = 5 * 60 * 1000;
+// A preview, a map and a reambulation at once from one client, and a queue that clears within the hour
+const MAX_JOBS_PER_CLIENT = 3;
+const MAX_QUEUED = 20;
+const client_jobs = new Map<string, number>();
 
-export async function runCreateMapPy(request: { id: string; extra_sheets?: unknown[] }, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
+// client: the address the job is counted against
+export async function runCreateMapPy(request: { id: string; extra_sheets?: unknown[] }, client: string, on_progress: (progress: number) => void, on_message: (message: string) => void, on_error: (error: string) => void) {
+  const refuse = (message: string, status: number) => {
+    on_error(message);
+    throw new ProgressError(message, status);
+  };
+  if (concurrent_execution_limit.pendingCount >= MAX_QUEUED) refuse('Strežnik je zaseden, poskusi čez nekaj minut', 503);
+  const jobs = client_jobs.get(client) ?? 0;
+  if (jobs >= MAX_JOBS_PER_CLIENT) refuse('Počakaj, da se prejšnja obdelava konča', 429);
+  client_jobs.set(client, jobs + 1);
+
   const with_limit = concurrent_execution_limit(() => new Promise((resolve, reject) => {
     on_message('Zagon obdelave');
-    const child = spawn(python_bin, [script_path, '--emit-progress'], { timeout: JOB_TIMEOUT_MS * (1 + (request.extra_sheets?.length ?? 0)), killSignal: 'SIGKILL' });
+    const timeout = JOB_TIMEOUT_MS + EXTRA_SHEET_TIMEOUT_MS * (request.extra_sheets?.length ?? 0);
+    const child = spawn(python_bin, [script_path, '--emit-progress'], { timeout, killSignal: 'SIGKILL' });
     // Python may exit before reading all of stdin, an unhandled EPIPE would crash the server
     child.stdin.on('error', (error) => console.error('create_map stdin', error));
     child.stdin.end(JSON.stringify(request));
@@ -73,6 +89,9 @@ export async function runCreateMapPy(request: { id: string; extra_sheets?: unkno
   on_message('Čakanje na vrsto');
   // Not awaited, the response does not wait for the admin index
   return with_limit.finally(() => {
+    const left = client_jobs.get(client)! - 1;
+    if (left) client_jobs.set(client, left);
+    else client_jobs.delete(client);
     update_index(request.id).catch((e) => console.error('Admin index update', e));
   });
 }
