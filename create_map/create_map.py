@@ -1,5 +1,6 @@
 import argparse
 import datetime
+from decimal import Decimal
 import json
 import logging
 import math
@@ -20,7 +21,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from pygeomag import GeoMag
 import common
 import dto
-from common import logger, TARGET_DPI, PX_PER_M, PDF_AUTHOR, SITE_HOST, USE_CACHE, TWO_ROW_FOOTER_MAX_W_M, TWO_ROW_FOOTER_TITLE_M, grid_margin_m, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
+from common import logger, TARGET_DPI, PX_PER_M, PDF_AUTHOR, SITE_HOST, USE_CACHE, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
+from layout import TWO_ROW_FOOTER_MAX_W_M, grid_margin_m, grid_pixels, round_px, scale_bar_size
 from control_points import draw_control_points
 from cp_report import create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
@@ -53,28 +55,26 @@ def get_grid_and_map(map_size_m: tuple[float], map_bounds: tuple[float], grid_ma
             map_size_m[1] * target_pxpm)
             )
 
-    # Calculate the size of the map in pixels and create a blank image
-    map_size_px = [round(m * target_pxpm) for m in map_size_m]
+    # Calculate the size of the map and grid in pixels, matching src/lib/map_settings.ts
+    map_size_px, grid_margin_px, grid_size_px = grid_pixels(map_size_m[0], map_size_m[1], grid_margin)
     map_img = Image.new('RGB', map_size_px, 0xFFFFFF)
 
-    # Calculate the size of the grid in pixels
-    grid_margin_px = [int(m * target_pxpm) for m in grid_margin]
-    grid_size_px = [map_size_px[0] - grid_margin_px[1] - grid_margin_px[3], map_size_px[1] - grid_margin_px[0] - grid_margin_px[2]]
-
-    # Get the raster map
+    # Get the raster map at print resolution, then overlay reambulation layers at full DPI
     kept_layers = [] # Reambulation layers as drawn, saved in inputs_dir
     if raster_folder != '':
         grid_raster = get_raster_map(raster_type, raster_folder, zoom_adjust, map_bounds, pt.sub(0.1, 0.5))
         grid_img = Image.fromarray(rasterio.plot.reshape_as_image(grid_raster), 'RGB')
-        if len(reambulation_layers) > 0:
-            pt.msg('Reambulacija karte')
-            grid_img, kept_layers = reambulate_raster(grid_img, map_bounds, reambulation_layers, inputs_dir, pt.sub(0.5, 0.85))
-
         grid_img = grid_img.resize(grid_size_px, resample=Image.Resampling.LANCZOS)
-        pt.step(0.9)
+        pt.step(0.55)
     else:
         logger.info('Skipping raster map.')
         grid_img = Image.new('RGB', grid_size_px, 0xFFFFFF)
+        pt.step(0.55)
+
+    if len(reambulation_layers) > 0:
+        pt.msg('Reambulacija karte')
+        grid_img, kept_layers = reambulate_raster(grid_img, map_bounds, reambulation_layers, inputs_dir, pt.sub(0.55, 0.9))
+    else:
         pt.step(0.9)
 
     if pas_mix > 0 and raster_type != dto.RasterType.PAS:
@@ -165,11 +165,15 @@ def grid_line_pixels(size, eastings, northings, raster_km_lines):
     for v, (c0, r0), (c1, r1) in eastings:
         if not (raster_km_lines and v % 1000 == 0):
             c = np.round(c0 + (c1 - c0) * (rows + 0.5 - r0) / (r1 - r0)).astype(int)
-            on_line[rows, np.clip(c - 1, 0, w - 1)] = on_line[rows, np.clip(c, 0, w - 1)] = True
+            for col in (c - 1, c):
+                inside = (col >= 0) & (col < w)
+                on_line[rows[inside], col[inside]] = True
     for v, (c0, r0), (c1, r1) in northings:
         if not (raster_km_lines and v % 1000 == 0):
             r = np.round(r0 + (r1 - r0) * (cols + 0.5 - c0) / (c1 - c0)).astype(int)
-            on_line[np.clip(r - 1, 0, h - 1), cols] = on_line[np.clip(r, 0, h - 1), cols] = True
+            for row in (r - 1, r):
+                inside = (row >= 0) & (row < h)
+                on_line[row[inside], cols[inside]] = True
     return on_line
 
 def draw_grid_lines(img, on_line):
@@ -195,7 +199,8 @@ def grid_labels(eastings, northings, px_per_m, font, label_w):
 
 def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world_tr, real_to_map_tr, epsg, grid_step, edge_wgs84, raster_km_lines, pt: ProgressTracker = NoProgress):
     """The map raster with its grid lines at grid_xy on the map, its frame and the labels around it. raster_km_lines:
-    the whole km lines are printed on the raster, only their labels are drawn."""
+    the whole km lines are printed on the raster, only their labels are drawn. Returns the bottom of the frame and its
+    labels, and the right and bottom edge of the SW longitude label, in pixels."""
     map_draw = ImageDraw.Draw(map_img)
     gx, gy = grid_xy
     gw, gh = grid_img.size
@@ -221,12 +226,12 @@ def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world
     if epsg != 'Brez':
         east, north, north_font = grid_labels(eastings, northings, gw / (bounds[2] - bounds[0]), grid_font, label_w)
         for txt, (cs, _), (cn, _) in east:
-            labels.append(((gx + round(cs), gy + gh + 5), txt, 'mt', grid_font))
-            labels.append(((gx + round(cn), gy - 5), txt, 'ms', grid_font))
+            labels.append(((gx + round(cs), grid_border[3] + 4), txt, 'mt', grid_font))
+            labels.append(((gx + round(cn), grid_border[1] - 4), txt, 'mb', grid_font))
         pt.step(0.5)
         for txt, (_, rw), (_, r_e) in north:
-            labels.append(((gx - 5, gy + round(rw)), txt, 'rm', north_font))
-            labels.append(((gx + gw + 5, gy + round(r_e)), txt, 'lm', north_font))
+            labels.append(((grid_border[0] - 3, gy + round(rw)), txt, 'rm', north_font))
+            labels.append(((grid_border[2] + 3, gy + round(r_e)), txt, 'lm', north_font))
         pt.step(0.6)
         border_bottom_px = grid_font.getbbox('⁸88')[3] + 5
     else:
@@ -266,7 +271,6 @@ def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world
         crs_from = pyproj.CRS.from_epsg(3794)
         crs_to = pyproj.CRS.from_epsg(4326)
         wgs_tr = pyproj.Transformer.from_crs(crs_from, crs_to)
-        d96_tr = pyproj.Transformer.from_crs(crs_to, crs_from)
 
         txt_lat = lambda lat: f'φ = {deg_to_deg_min_sec(lat)}'
         txt_lon = lambda lon: f'λ = {deg_to_deg_min_sec(lon)}'
@@ -283,51 +287,59 @@ def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world
 
         # Show SE corner
         wgs_se = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], grid_img.size[0], offset='ul'))
-        a4_draw_text_rotate((wgs_border[2] + 5, grid_border[3]), 0, -1, txt_lat(wgs_se[0]), -90, grid_font)
+        a4_draw_text_rotate((wgs_border[2] + 5, grid_border[3] + 1), 0, -1, txt_lat(wgs_se[0]), -90, grid_font)
         map_draw.text((grid_border[2], wgs_border[3] + 5), txt_lon(wgs_se[1]), fill='black', align='center', anchor='rt', font=grid_font)
 
         # Show SW corner
         wgs_sw = wgs_tr.transform(*grid_to_world_tr.xy(grid_img.size[1], 0, offset='ul'))
-        a4_draw_text_rotate((wgs_border[0] - 5, grid_border[3]), -1, -1, txt_lat(wgs_sw[0]), 90, grid_font)
+        a4_draw_text_rotate((wgs_border[0] - 5, grid_border[3] + 1), -1, -1, txt_lat(wgs_sw[0]), 90, grid_font)
         map_draw.text((grid_border[0], wgs_border[3] + 5), txt_lon(wgs_sw[1]), fill='black', align='center', anchor='lt', font=grid_font)
 
         pt.step(0.9)
-        # 2 px wide, centred on the minute like the grid lines: pixels round(c) - 1 and round(c)
-        at = lambda lat, lon: map_to_world_tr.rowcol(*d96_tr.transform(lat, lon), op=round)[::-1]
+        # 2 px wide, centred on each meridian/parallel's exact intersection with the map frame edge
+        w, s, e, n = bounds
         half = [round(m * 0.5) for m in border_margins]
 
+        def solve_edge(lo, hi, f, target):
+            for _ in range(30):
+                mid = (lo + hi) / 2
+                if f(mid) < target:
+                    lo = mid
+                else:
+                    hi = mid
+            return (lo + hi) / 2
+
         # Show NW - NE minute markers
-        avg_lat_n = (wgs_nw[0] + wgs_ne[0]) / 2
-        sec_we_n = (math.ceil(wgs_nw[1] * 60), math.floor(wgs_ne[1] * 60))
-        for sec in range(sec_we_n[0], sec_we_n[1] + 1):
-            x, _ = at(avg_lat_n, sec / 60)
+        for sec in range(math.ceil(wgs_nw[1] * 60), math.floor(wgs_ne[1] * 60) + 1):
+            wx = solve_edge(w, e, lambda x: wgs_tr.transform(x, n)[1], sec / 60)
+            x = gx + round((wx - w) / (e - w) * gw)
             bar(x - 1, wgs_border[1], x, wgs_border[1] + half[1])
 
         # Show SE - NE minute markers
-        avg_lon_e = (wgs_ne[1] + wgs_se[1]) / 2
-        sec_sn_e = (math.ceil(wgs_se[0] * 60), math.floor(wgs_ne[0] * 60))
-        for sec in range(sec_sn_e[0], sec_sn_e[1] + 1):
-            _, y = at(sec / 60, avg_lon_e)
+        for sec in range(math.ceil(wgs_se[0] * 60), math.floor(wgs_ne[0] * 60) + 1):
+            wy = solve_edge(s, n, lambda y: wgs_tr.transform(e, y)[0], sec / 60)
+            y = gy + round((n - wy) / (n - s) * gh)
             bar(wgs_border[2] - half[0], y - 1, wgs_border[2], y)
 
         # Show SW - SE minute markers
-        avg_lat_s = (wgs_sw[0] + wgs_se[0]) / 2
-        sec_we_s = (math.ceil(wgs_sw[1] * 60), math.floor(wgs_se[1] * 60))
-        for sec in range(sec_we_s[0], sec_we_s[1] + 1):
-            x, _ = at(avg_lat_s, sec / 60)
+        for sec in range(math.ceil(wgs_sw[1] * 60), math.floor(wgs_se[1] * 60) + 1):
+            wx = solve_edge(w, e, lambda x: wgs_tr.transform(x, s)[1], sec / 60)
+            x = gx + round((wx - w) / (e - w) * gw)
             bar(x - 1, wgs_border[3] - half[1], x, wgs_border[3])
 
         # Show SW - NW minute markers
-        avg_lon_w = (wgs_sw[1] + wgs_nw[1]) / 2
-        sec_sn_w = (math.ceil(wgs_sw[0] * 60), math.floor(wgs_nw[0] * 60))
-        for sec in range(sec_sn_w[0], sec_sn_w[1] + 1):
-            _, y = at(sec / 60, avg_lon_w)
+        for sec in range(math.ceil(wgs_sw[0] * 60), math.floor(wgs_nw[0] * 60) + 1):
+            wy = solve_edge(s, n, lambda y: wgs_tr.transform(w, y)[0], sec / 60)
+            y = gy + round((n - wy) / (n - s) * gh)
             bar(wgs_border[0], y - 1, wgs_border[0] + half[0], y)
 
         bottom = wgs_border[3]
+        lon_bbox = grid_font.getbbox(txt_lon(wgs_sw[1]), anchor='lt')
+        lon_label = (grid_border[0] + lon_bbox[2], wgs_border[3] + 5 + lon_bbox[3])
     else:
         logger.info('Skipping WGS84 edge drawing.')
         bottom = grid_border[3] + border_bottom_px
+        lon_label = (0, bottom)
 
     for xy, txt, anchor, font in labels:
         map_draw.text(xy, txt, fill='black', anchor=anchor, font=font, stroke_width=2, stroke_fill='white')
@@ -336,7 +348,7 @@ def draw_grid(map_img, grid_img, grid_xy, bounds, map_to_world_tr, grid_to_world
     if edge_wgs84:
         map_draw.rectangle(wgs_border, outline='black', width=2)
     pt.step(1)
-    return real_to_map_tr.xy(0, bottom)[0]
+    return bottom, lon_label
 
 def markings_text(epsg, edge_wgs84, target_scale, raster_source, pas_mix, dodatno):
     """The map info (coordinate system, scale, contour interval) and source lines, top to bottom"""
@@ -371,8 +383,8 @@ def markings_text(epsg, edge_wgs84, target_scale, raster_source, pas_mix, dodatn
         'dtk25': 'Geodetska uprava RS, 1996',
         'dtk10': 'Geodetska uprava RS, 1994',
         'dtk5': 'Geodetska uprava RS, 1994',
-        'otm': 'OpenTopoMap (CC-BY-SA)',
-        'osm': 'OpenStreetMap (CC-BY-SA)',
+        'otm': 'OpenTopoMap (CC BY-SA)',
+        'osm': 'OpenStreetMap (CC BY-SA)',
         'pas': 'Geodetska uprava RS (CC BY 4.0)',
         'pof': 'Geodetska uprava RS (CC BY 4.0)',
         '': 'Rod Jezerska ščuka'
@@ -386,16 +398,15 @@ def markings_text(epsg, edge_wgs84, target_scale, raster_source, pas_mix, dodatn
                 vir_attr = f'{vir_attr}; Geodetska uprava RS (CC BY 4.0)'
 
     info = [f'Koord. sistem: {cs}', f'Merilo: 1:{int(target_scale)}', f'Ekvidistanca: {ekvidistanca}']
-    source = [f'Vir: {vir}', f'© {vir_attr}; Ustvarjeno s {SITE_HOST}', dodatno]
+    credit = f'Ustvarjeno s {SITE_HOST}'
+    if ';' in vir_attr: # Two holders fill the copyright line, the credit goes on the source line
+        source = [f'Vir: {vir}; {credit}', f'© {vir_attr}', dodatno]
+    else:
+        source = [f'Vir: {vir}', f'© {vir_attr}; {credit}', dodatno]
     return info, source
 
-def scale_bar_size(max_length_m, target_scale):
-    """The largest round distance in meters whose scale bar fits max_length_m of paper"""
-    sizes = [1000000, 500000, 200000, 100000, 50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5]
-    return next((s for s in sizes if s / target_scale <= max_length_m), max_length_m * target_scale)
-
 def draw_scale(map_draw, x0, y0, length_px, scale_size, font):
-    """Scale bar with its line from (x0, y0) to the right, the ticks and labels above it"""
+    """Scale bar with its line from (x0, y0) to the right, the ticks and labels above it. Returns the labels' baseline."""
     height = font.getbbox('0')[3]
     map_draw.line((x0, y0, x0 + length_px, y0), fill='black', width=2)
     for i in range(21):
@@ -405,6 +416,7 @@ def draw_scale(map_draw, x0, y0, length_px, scale_size, font):
     label = lambda s: f'{s}m' if s < 1000 else f'{s//1000}km'
     map_draw.text((x0, y0 - height - 5), label(0), fill='black', anchor='lb', font=font)
     map_draw.text((x0 + length_px, y0 - height - 5), label(scale_size), fill='black', anchor='rb', font=font)
+    return y0 - height - 5
 
 def load_logos(slikal, slikad, size):
     """The left and right logo (or None) fitted into a size x size square"""
@@ -423,79 +435,97 @@ def load_logos(slikal, slikad, size):
         logos.append(logo)
     return logos
 
-def paste_logos(map_img, logos, cx, cy, title_w, margin):
-    """Logos on each side of a title of width title_w centred at (cx, cy)"""
+def title_row_width(title_w, logos, margin):
+    """Width of the [logo_l | title | logo_d] group, a margin between its parts"""
+    present = [logo for logo in logos if logo]
+    return title_w + sum(logo.size[0] for logo in present) + margin * max(0, len(present) - (0 if title_w else 1))
+
+def title_font_fitting(title_lines, max_w, max_h):
+    """times.ttf 60 px, shrunk down to 30 px for title lines wider than max_w or taller than max_h"""
+    font = ImageFont.truetype('times.ttf', 60)
+    w = max((font.getlength(t) for t in title_lines), default=0)
+    h = len(title_lines) * sum(font.getmetrics())
+    fit = min(1, max_w / w if w else 1, max_h / h if h else 1)
+    return font if fit >= 1 else font.font_variant(size=max(30, int(60 * fit)))
+
+def draw_title_row(map_img, map_draw, cx, cy, title_lines, title_font, logos, margin):
+    """Centres the [logo_l | title | logo_d] group around (cx, cy)"""
+    title_w = max((title_font.getlength(t) for t in title_lines), default=0)
+    x = cx - title_row_width(title_w, logos, margin) / 2
+    paste = lambda logo, x: map_img.paste(logo, (int(x), int(cy - logo.size[1] / 2)), logo if logo.mode == 'RGBA' else None)
     logo_l, logo_d = logos
     if logo_l:
-        map_img.paste(logo_l, (int(cx - title_w / 2 - logo_l.size[0] - margin), int(cy - logo_l.size[1] / 2)), logo_l if logo_l.mode == 'RGBA' else None)
+        paste(logo_l, x)
+        x += logo_l.size[0] + margin
+    if title_lines:
+        line_h = sum(title_font.getmetrics())
+        ty = cy - len(title_lines) * line_h / 2
+        for txt in title_lines:
+            map_draw.text((x + title_w / 2, ty), txt, fill='black', anchor='ma', font=title_font)
+            ty += line_h
+        x += title_w + margin
     if logo_d:
-        map_img.paste(logo_d, (int(cx + title_w / 2 + margin), int(cy - logo_d.size[1] / 2)), logo_d if logo_d.mode == 'RGBA' else None)
+        paste(logo_d, x)
 
-def draw_footer(map_img, bbox, naslov1, naslov2, slikal, slikad, info, source, target_scale, two_rows, real_to_map_tr, sheet_label, pt: ProgressTracker = NoProgress):
+def draw_footer(map_img, grid_rect, grid_bottom, lon_label, naslov1, naslov2, slikal, slikad, info, source, target_scale, two_rows, sheet_label, pt: ProgressTracker = NoProgress):
     """Markings in the footer below the map: scale and map info left, sources right, title and logos between them
-    (or on their own row above on narrow paper). bbox (left, top, right, bottom) in meters on the paper."""
+    (or on their own row above on narrow paper). grid_bottom and lon_label as draw_grid returns them."""
     map_draw = ImageDraw.Draw(map_img)
     scale_font = ImageFont.truetype('timesi.ttf', 24)
     map_info_font = ImageFont.truetype('timesi.ttf', 28)
+    ascent, descent = map_info_font.getmetrics()
+    line_h = ascent + descent
     pt.step(0)
 
+    x0, _, x1, _ = grid_rect
+    y0 = grid_bottom
+    y1 = map_img.size[1] - round_px(0.005)
+    source = [t for t in source if t]
+
     scale_max_size = 0.05 if map_img.size[0] >= map_img.size[1] else 0.03
-    scale_max_size = min(scale_max_size, (bbox[2] - bbox[0]) * 0.15) # Leave room for the text on narrow paper
+    scale_max_size = min(scale_max_size, (x1 - x0) / PX_PER_M * 0.15) # Leave room for the text on narrow paper
     scale_size = scale_bar_size(scale_max_size, target_scale)
+    scale_len = round_px(scale_size / target_scale)
     logger.info(f'Drawing scale. ({scale_size}m)')
-    scale_p0 = real_to_map_tr.colrow(bbox[0], bbox[3])
-    scale_p1 = real_to_map_tr.colrow(bbox[0] + scale_size / target_scale, bbox[3])
-    draw_scale(map_draw, *scale_p0, scale_p1[0] - scale_p0[0], scale_size, scale_font)
+    scale_label_y = draw_scale(map_draw, x0, y1 - descent, scale_len, scale_size, scale_font)
+    if sheet_label: # One info line above the scale labels
+        map_draw.text((x0, scale_label_y - line_h), sheet_label, anchor='ls', fill='black', font=map_info_font)
     pt.step(0.5)
 
     logger.info('Drawing map info.')
-    y = scale_p1[1]
+    lon_x1, lon_y1 = lon_label
+    info_x = x0 + scale_len + 10
+    if not two_rows and y1 - len(info) * line_h < lon_y1:
+        # Four info lines (mag_north) rise into the bottom WGS84 λ label band; clear the SW λ label when the scale bar is narrow
+        info_x = max(info_x, lon_x1 + 15)
     for i, txt in enumerate(info[::-1]):
-        map_draw.text((scale_p1[0] + 10, y), txt, anchor='lb', fill='black', font=map_info_font)
-        if i == 2 and sheet_label: # Above the scale, on the third info line from the bottom
-            map_draw.text((scale_p0[0], y), sheet_label, anchor='lb', fill='black', font=map_info_font)
-        y -= map_info_font.getbbox(txt)[3]
-    x, y = real_to_map_tr.colrow(bbox[2], bbox[3])
-    for txt in source[::-1]:
-        map_draw.text((x, y), txt, anchor='rb', fill='black', font=map_info_font)
-        y -= map_info_font.getbbox(txt)[3]
+        map_draw.text((info_x, y1 - i * line_h), txt, anchor='ld', fill='black', font=map_info_font)
+    for i, txt in enumerate(source[::-1]):
+        map_draw.text((x1, y1 - i * line_h), txt, anchor='rd', fill='black', font=map_info_font)
     pt.step(0.9)
 
     logger.info(f'Drawing title. {naslov1} {naslov2}')
-    x0, y0 = real_to_map_tr.colrow(bbox[0], bbox[1])
-    x1, y1 = real_to_map_tr.colrow(bbox[2], bbox[3])
-    gap = 30
     if two_rows:
-        y1 = y0 + TWO_ROW_FOOTER_TITLE_M * PX_PER_M
-        title_max_w = x1 - x0
+        # Start below the bottom WGS84 corner longitude labels, end above the info/source rows
+        title_y0 = lon_y1 + 4
+        title_y1 = y1 - max(len(info), len(source)) * line_h - 4
     else:
-        left_w = scale_p1[0] - scale_p0[0] + 10 + max(map_info_font.getlength(t) for t in info)
-        right_w = max(map_info_font.getlength(t) for t in source)
-        title_max_w = x1 - x0 - 2 * (max(left_w, right_w) + gap)
+        title_y0 = y0 + 2
+        title_y1 = y1
 
+    title_slot_h = max(1, title_y1 - title_y0)
     logo_margin = 30
-    logos = load_logos(slikal, slikad, (y1 - y0) * 0.8)
+    logos = load_logos(slikal, slikad, title_slot_h * 0.8)
+    title_lines = [t for t in (naslov1, naslov2) if t]
+    title_slot_w = x1 - x0
+    if not two_rows:
+        # Between the map info and the sources, as wide on both sides so the title stays centred
+        left_w = info_x - x0 + max(map_info_font.getlength(t) for t in info)
+        right_w = max((map_info_font.getlength(t) for t in source), default=0)
+        title_slot_w -= 2 * (max(left_w, right_w) + logo_margin)
+    title_font = title_font_fitting(title_lines, title_slot_w - sum(logo.size[0] + logo_margin for logo in logos if logo), title_slot_h)
 
-    # Shrink the title and logos together to fit, down to half size
-    title_lines = [naslov1, naslov2] if naslov1 and naslov2 else [f'{naslov1}{naslov2}']
-    full_w = max(ImageFont.truetype('times.ttf', 60).getlength(t) for t in title_lines)
-    full_w += sum(logo.size[0] + logo_margin for logo in logos if logo)
-    fit = min(1, max(0.5, title_max_w / full_w)) if full_w else 1
-    for logo in logos:
-        if logo and fit < 1:
-            logo.thumbnail((logo.size[0] * fit, logo.size[1] * fit))
-    title_font = ImageFont.truetype('times.ttf', int(60 * fit))
-    title_w = max(title_font.getlength(t) for t in title_lines)
-
-    cx = (x0 + x1) / 2
-    if len(title_lines) == 2:
-        title_y = y1
-        for txt in title_lines[::-1]:
-            map_draw.text((cx, title_y), txt, fill='black', anchor='mb', font=title_font)
-            title_y -= title_font.getbbox(txt)[3]
-    else:
-        map_draw.text((cx, (y0 + y1) / 2), title_lines[0], fill='black', anchor='mm', font=title_font)
-    paste_logos(map_img, logos, cx, (y0 + y1) / 2, title_w, logo_margin)
+    draw_title_row(map_img, map_draw, (x0 + x1) / 2, (title_y0 + title_y1) / 2, title_lines, title_font, logos, logo_margin)
     pt.step(1)
 
 def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slikad, info, source, target_scale, sheet_label):
@@ -504,52 +534,38 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
     map_draw = ImageDraw.Draw(map_img)
     scale_font = ImageFont.truetype('timesi.ttf', 24)
     info_font = ImageFont.truetype('timesi.ttf', 28)
-    px = lambda m: round(m * PX_PER_M)
-    pad, gap, inset = px(0.0015), px(0.004), px(0.003)
+    pad, gap, inset = round_px(0.0015), round_px(0.004), round_px(0.003)
     ascent, descent = info_font.getmetrics()
     line_h = ascent + descent
     max_w = grid_rect[2] - grid_rect[0] - 2 * inset - 2 * pad # Content width that fits the map
 
     source = [t for t in source if t]
     scale_size = scale_bar_size(0.02, target_scale)
-    scale_len = px(scale_size / target_scale)
+    scale_len = round_px(scale_size / target_scale)
     left_w = scale_len + 10 + max(info_font.getlength(t) for t in info)
-    right_w = max(info_font.getlength(t) for t in source)
+    right_w = max((info_font.getlength(t) for t in source), default=0)
     stacked = left_w + gap + right_w > max_w
     if stacked:
         text_w, text_h = max(left_w, right_w), (len(info) + len(source)) * line_h + pad
     else:
         text_w, text_h = left_w + gap + right_w, max(len(info), len(source)) * line_h
 
-    # The title row: title lines between the logos, shrunk together down to half size to fit
+    # The title row: [logo_l | title | logo_d] centred as a unit
     title_lines = [t for t in (naslov1, naslov2) if t]
-    logos = load_logos(slikal, slikad, px(0.008))
-    # As wide on both sides, so the title stays centred
-    logos_w = lambda: 2 * max((logo.size[0] + gap for logo in logos if logo), default=0)
-    title_w = max((ImageFont.truetype('times.ttf', 60).getlength(t) for t in title_lines), default=0)
-    fit = max(0.5, min(1, max_w / (title_w + logos_w()))) if title_w + logos_w() else 1
-    title_font = ImageFont.truetype('times.ttf', int(60 * fit))
-    for logo in logos:
-        if logo and fit < 1:
-            logo.thumbnail((logo.size[0] * fit, logo.size[1] * fit))
-    title_ascent, title_descent = title_font.getmetrics()
-    title_h = len(title_lines) * (title_ascent + title_descent)
-    title_w = max((title_font.getlength(t) for t in title_lines), default=0)
+    logos = load_logos(slikal, slikad, round_px(0.008))
+    title_font = title_font_fitting(title_lines, max_w - sum(logo.size[0] + gap for logo in logos if logo), math.inf)
+    title_h = len(title_lines) * sum(title_font.getmetrics())
+    row_w = title_row_width(max((title_font.getlength(t) for t in title_lines), default=0), logos, gap)
     row_h = max([title_h] + [logo.size[1] for logo in logos if logo])
 
-    w = round(max(text_w, title_w + logos_w()) + 2 * pad)
-    h = round(pad + row_h + (px(0.001) if row_h else 0) + text_h + pad)
+    w = round(max(text_w, row_w) + 2 * pad)
+    h = round(pad + row_h + (round_px(0.001) if row_h else 0) + text_h + pad)
     x = grid_rect[0] + inset if corner[1] == 'w' else grid_rect[2] - inset - w
     y = grid_rect[1] + inset if corner[0] == 'n' else grid_rect[3] - inset - h
     logger.info(f'Drawing markings box. ({corner}, {w}x{h}px, stacked {stacked})')
     map_draw.rectangle((x, y, x + w - 1, y + h - 1), fill='white', outline='black', width=3)
 
-    cx = x + w / 2
-    title_y = y + pad + (row_h - title_h) / 2
-    for txt in title_lines:
-        map_draw.text((cx, title_y), txt, fill='black', anchor='ma', font=title_font)
-        title_y += title_ascent + title_descent
-    paste_logos(map_img, logos, cx, y + pad + row_h / 2, title_w, gap)
+    draw_title_row(map_img, map_draw, x + w / 2, y + pad + row_h / 2, title_lines, title_font, logos, gap)
 
     bottom = y + h - pad
     for i, txt in enumerate(source[::-1]):
@@ -561,9 +577,9 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
         bottom -= len(source) * line_h + pad
     for i, txt in enumerate(info[::-1]):
         map_draw.text((x + pad + scale_len + 10, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
-    if sheet_label: # Above the scale, on the third info line from the bottom
-        map_draw.text((x + pad, bottom - 2 * line_h), sheet_label, fill='black', anchor='ld', font=info_font)
-    draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)
+    scale_label_y = draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)
+    if sheet_label: # One info line above the scale labels
+        map_draw.text((x + pad, scale_label_y - line_h), sheet_label, fill='black', anchor='ls', font=info_font)
 
 def draw_preview_grid(img, bounds, epsg, grid_step, raster_km_lines, pt: ProgressTracker = NoProgress):
     """The map's grid over a preview raster, or over a transparent reambulation layer, with the labels inside the
@@ -585,21 +601,17 @@ def draw_preview_grid(img, bounds, epsg, grid_step, raster_km_lines, pt: Progres
     text = lambda xy, txt, anchor, f: draw.text(xy, txt, fill='black', anchor=anchor, font=f, stroke_width=2, stroke_fill='white')
     # Right of an easting and above a northing, on the other side where the image edge leaves no room
     for txt, (cs, _), (cn, _) in east:
-        for c, y, v in ((round(cs), h - 4, 's'), (round(cn), 4, 't')):
+        for c, y, v in ((round(cs), h - 4, 'b'), (round(cn), 4, 't')):
             right = c + 4 + font.getlength(txt) <= w
             text((c + 4 if right else c - 4, y), txt, ('l' if right else 'r') + v, font)
     for txt, (_, rw), (_, r_e) in north:
         for r, x, hz in ((round(rw), 4, 'l'), (round(r_e), w - 4, 'r')):
             above = r - 4 - north_font.size >= 0
-            text((x, r - 4 if above else r + 4), txt, hz + ('s' if above else 't'), north_font)
+            text((x, r - 4 if above else r + 4), txt, hz + ('b' if above else 't'), north_font)
     pt.step(1)
     return img
 
-def get_preview_image(bounds, epsg, grid_step, raster_type, raster_source, zoom_adjust, pas_mix, preview_width_m, preview_height_m, pt: ProgressTracker = NoProgress):
-    target_size = (
-        int(preview_width_m * PX_PER_M),
-        int(preview_height_m * PX_PER_M)
-    )
+def get_preview_image(bounds, epsg, grid_step, raster_type, raster_source, zoom_adjust, pas_mix, target_size, pt: ProgressTracker = NoProgress):
     pt.msg('Pridobivanje podatkov')
     if raster_source != '':
         grid_raster = get_raster_map(raster_type, raster_source, zoom_adjust, bounds, pt.sub(0, 0.7))
@@ -641,7 +653,7 @@ def draw_mag_north(grid_img, grid_angle):
     rows = np.arange(h)
     shift = (h / 2 - rows - 0.5) * math.tan(angle) # Image y points down, the lines lean right going up
     mask = np.zeros((h, w), np.uint8)
-    reach = w / 2 + abs(h / 2 * math.tan(angle))
+    reach = w / 2 + abs(h / 2 * math.tan(angle)) + half
     for k in range(-int(reach / spacing), int(reach / spacing) + 1):
         lo = w / 2 + k * spacing + shift - half
         for off in range(int(2 * half) + 2):
@@ -665,17 +677,18 @@ def georeference_pdf(pdf_bytes, pages):
 
 def set_viewport(page, map_px, grid_rect, bounds, crs, to_geo):
     page_w, page_h = float(page.mediabox[2]), float(page.mediabox[3])
-    scale = page_w / map_px[0]
+    scale_x, scale_y = page_w / map_px[0], page_h / map_px[1]
     x0, y0, x1, y1 = grid_rect
     w, s, e, n = bounds
     # Unit square corners of the viewport (bottom-left, top-left, top-right, bottom-right) and their lat, lon
     corners = [(w, s), (w, n), (e, n), (e, s)]
-    gpts = [v for x, y in corners for v in to_geo.transform(x, y)[::-1]]
+    # Decimal preserves 10 decimal places (~0.01 mm) instead of pikepdf's 6-decimal float default
+    gpts = [Decimal(f'{v:.10f}') for x, y in corners for v in to_geo.transform(x, y)[::-1]]
     unit = [0, 0, 0, 1, 1, 1, 1, 0]
     page.VP = pikepdf.Array([pikepdf.Dictionary(
         Type=pikepdf.Name.Viewport,
         Name=pikepdf.String('Karta'),
-        BBox=[float(v) for v in (x0 * scale, page_h - y1 * scale, x1 * scale, page_h - y0 * scale)],
+        BBox=[float(v) for v in (x0 * scale_x, page_h - y1 * scale_y, x1 * scale_x, page_h - y0 * scale_y)],
         Measure=pikepdf.Dictionary(
             Type=pikepdf.Name.Measure,
             Subtype=pikepdf.Name.GEO,
@@ -694,16 +707,19 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
     grid_margin = grid_margin_m(r.edge_wgs84, r.grid_epsg, r.map_size_w_m, r.layout)
     map_img, grid_img, map_to_world_tr, grid_to_world_tr, real_to_map_tr, grid_xy, kept_layers = get_grid_and_map((r.map_size_w_m, r.map_size_h_m), (r.map_w, r.map_s, r.map_e, r.map_n), grid_margin, r.raster_type, r.raster_source, r.reambulation_layers, r.zoom_adjust, r.pas_mix, inputs_dir, pt.sub(0, 0.3))
 
+    gx, gy = grid_xy
+    grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
+
     if r.mag_north:
         declination, grid_angle = mag_declination((r.map_w + r.map_e) / 2, (r.map_s + r.map_n) / 2, datetime.date.today())
         draw_mag_north(grid_img, grid_angle)
 
     pt.msg('Risanje mreže')
-    border_bottom = draw_grid(map_img, grid_img, grid_xy, (r.map_w, r.map_s, r.map_e, r.map_n), map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.grid_epsg, r.grid_step_m, r.edge_wgs84, r.raster_type == dto.RasterType.DTK25, pt.sub(0.3, 0.5))
+    grid_bottom, lon_label = draw_grid(map_img, grid_img, grid_xy, (r.map_w, r.map_s, r.map_e, r.map_n), map_to_world_tr, grid_to_world_tr, real_to_map_tr, r.grid_epsg, r.grid_step_m, r.edge_wgs84, r.raster_type == dto.RasterType.DTK25, pt.sub(0.3, 0.5))
 
     if len(r.control_points.cps) > 0:
         pt.msg('Risanje KT')
-        draw_control_points(map_img, map_to_world_tr, (r.map_w, r.map_s, r.map_e, r.map_n), r.control_points, pt.sub(0.5, 0.7), r.cp_range)
+        draw_control_points(map_img, map_to_world_tr, grid_rect, r.control_points, pt.sub(0.5, 0.7), r.cp_range)
 
     # After the control points, the markings box covers the course under it
     pt.msg('Risanje oznak')
@@ -712,11 +728,8 @@ def render_sheet(r: dto.MapCreateRequest, k, n, inputs_dir, pt: ProgressTracker 
         degrees = f'{abs(declination):.1f}'.replace('.', ',')
         info.append(f'Mag. deklinacija: {degrees}° {"V" if declination >= 0 else "Z"}')
     sheet_label = f'List {k + 1}/{n}' if n > 1 and r.sheet_label else ''
-    gx, gy = grid_xy
-    grid_rect = (gx, gy, gx + grid_img.size[0], gy + grid_img.size[1])
     if r.layout == 'footer':
-        footer_bbox = (grid_margin[3], float(border_bottom), r.map_size_w_m - grid_margin[1], r.map_size_h_m - 0.005)
-        draw_footer(map_img, footer_bbox, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, real_to_map_tr, sheet_label, pt.sub(0.7, 0.8))
+        draw_footer(map_img, grid_rect, grid_bottom, lon_label, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, r.map_size_w_m < TWO_ROW_FOOTER_MAX_W_M, sheet_label, pt.sub(0.7, 0.8))
     else:
         draw_markings_box(map_img, grid_rect, r.box_corner, r.naslov1, r.naslov2, r.slikal, r.slikad, info, source, r.target_scale, sheet_label)
 
@@ -836,7 +849,7 @@ def create_map(r: dto.MapCreateRequest, pt: ProgressTracker = NoProgress):
     r.raster_source = os.path.basename(r.raster_source)
     r.slikal = keep_logo(r.slikal) if r.slikal else ''
     r.slikad = keep_logo(r.slikad) if r.slikad else ''
-    r.reambulation_layers = kept_layers[0] # Names in inputs/, empty when there was no raster to draw them on
+    r.reambulation_layers = kept_layers[0] # Names in inputs/
     for o, sheet, layers in zip(r.extra_sheets, sheets[1:], kept_layers[1:]):
         for key in ('slikal', 'slikad'):
             if key in o.model_fields_set:
@@ -867,12 +880,9 @@ def map_preview(r: dto.MapPreviewRequest, pt: ProgressTracker = NoProgress):
     bounds = (r.map_w, r.map_s, r.map_e, r.map_n)
     
     grid_margin = grid_margin_m(r.edge_wgs84, r.grid_epsg, r.map_size_w_m, r.layout)
-    preview_size_m = (
-        r.map_size_w_m - grid_margin[1] - grid_margin[3],
-        r.map_size_h_m - grid_margin[0] - grid_margin[2]
-    )
+    _, _, target_size = grid_pixels(r.map_size_w_m, r.map_size_h_m, grid_margin)
 
-    grid_img = get_preview_image(bounds, r.grid_epsg, r.grid_step_m, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, *preview_size_m, pt.sub(0, 0.9))
+    grid_img = get_preview_image(bounds, r.grid_epsg, r.grid_step_m, r.raster_type, r.raster_source, r.zoom_adjust, r.pas_mix, tuple(target_size), pt.sub(0, 0.9))
 
     output_file = os.path.join(get_cache_dir('map_previews'), f'{r.id}.jpg')
 

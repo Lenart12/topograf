@@ -3,6 +3,7 @@ import proj4 from '$lib/proj';
 import { inside_dtk50 } from '$lib/dtk50_borders';
 import { active_sheet, sheet_object, sheet_value } from '$lib/sheets';
 import type { BoxCorner, CreateMapBaseRequest, Layout, RasterType } from './api/dto';
+import { PX_PER_M, grid_margin_m, grid_pixels } from './layout';
 
 // Paper long and short side in metres
 export const PAPER = { a5: [0.21, 0.148], a4: [0.297, 0.21], a3: [0.42, 0.297] };
@@ -41,14 +42,20 @@ export function paper_size(s: MapSettings) {
   return s.postavitev === 'l' ? [long, short] : [short, long];
 }
 
-// Map area in D96/TM [w, s, e, n]: the paper inside the margins at the scale, around the centre, rounded to metres
-export function sheet_bounds(s: MapSettings) {
+// Map frame size in pixels [w, h], matching grid_pixels in create_map/layout.py
+export function grid_size_px(s: MapSettings) {
   const [w, h] = paper_size(s);
-  const m = grid_margin_m(s, w);
-  const half_w = ((w - m[1] - m[3]) * s.target_scale) / 2;
-  const half_h = ((h - m[0] - m[2]) * s.target_scale) / 2;
-  const [e, n] = proj4('EPSG:4326', 'EPSG:3794', [s.map_center_e, s.map_center_n]);
-  return [e - half_w, n - half_h, e + half_w, n + half_h].map(Math.round);
+  return grid_pixels(w, h, grid_margin_m(s, w)).grid_px;
+}
+
+// Map area in D96/TM [w, s, e, n]: the exact printed pixel frame at target_scale around the rounded centre
+export function sheet_bounds(s: MapSettings) {
+  const [gw, gh] = grid_size_px(s);
+  const half_w = ((gw / PX_PER_M) * s.target_scale) / 2;
+  const half_h = ((gh / PX_PER_M) * s.target_scale) / 2;
+  const [e, n] = proj4('EPSG:4326', 'EPSG:3794', [s.map_center_e, s.map_center_n]).map(Math.round);
+  const r = (v: number) => Math.round(v * 10000) / 10000;
+  return [r(e - half_w), r(n - half_h), r(e + half_w), r(n + half_h)];
 }
 
 // Fields every map request (preview, reambulation, create) shares, for each sheet and for the active one
@@ -75,30 +82,6 @@ export const base_request = derived([sheet_requests, active_sheet], ([rs, i]) =>
 export const sheet_inside = derived(sheet_requests, (rs) => rs.map((r) => inside_dtk50(r.map_w, r.map_s, r.map_e, r.map_n)));
 // Every sheet inside the DTK50 border
 export const inside_border = derived(sheet_inside, (ins) => ins.every(Boolean));
-
-// Paper the frame outside the map takes by WGS84 edge and grid: [top, sides, the labels band below the map]. Top and
-// sides hold the grid labels and the WGS84 edge with its labels, or only a paper edge without them.
-// Same as FRAME_M in create_map/common.py
-const FRAME_M = {
-  wgs84_grid: [0.011, 0.0142, 0.0038],
-  wgs84: [0.0092, 0.0108, 0.002],
-  grid: [0.0071, 0.009, 0.0039],
-  none: [0.0045, 0.005, 0]
-};
-// The footer below the labels band: a two line title and the paper edge, narrower paper gets a row above it for the title
-const FOOTER_M = 0.0157;
-const TWO_ROW_FOOTER_MAX_W_M = 0.2;
-const TWO_ROW_FOOTER_TITLE_M = 0.011;
-
-// Paper margin around the map [top, right, bottom, left], same as grid_margin_m in create_map/common.py
-export function grid_margin_m(s: MapSettings, map_size_w_m: number) {
-  const grid = s.raster_type === 'dtk25' || s.epsg !== 'Brez'; // DTK25 maps always get the D48/GK grid
-  const [top, side, band] =
-    FRAME_M[s.edge_wgs84 ? (grid ? 'wgs84_grid' : 'wgs84') : grid ? 'grid' : 'none'];
-  if (s.layout === 'full_page') return [top, side, top, side];
-  const title = map_size_w_m < TWO_ROW_FOOTER_MAX_W_M ? TWO_ROW_FOOTER_TITLE_M : 0;
-  return [top, side, band + FOOTER_M + title, side];
-}
 
 // GURS tile levels in m/px, finest last. Mirrors the level choice in create_map/raster.py (get_raster_map_gurs)
 const GURS_LEVEL_RES = [2.8, 1.4, 0.7, 0.28, 0.14, 0.07];

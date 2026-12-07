@@ -7,12 +7,12 @@
 	import { get } from 'svelte/store';
 	import {
 		base_request,
-		grid_margin_m,
 		gurs_res,
 		GURS_MAX_DETAIL_RES,
 		map_settings,
 		reambulation_layers
 	} from '$lib/map_settings';
+	import { grid_margin_m } from '$lib/layout';
 	import FileInput from '$lib/FileInput.svelte';
 	import SheetField from '$lib/SheetField.svelte';
 	import proj4 from '$lib/proj';

@@ -15,9 +15,13 @@ def cp_name(i, cp: dto.ControlPointOptions, cp_count):
           
   return f'KT{i}'
 
+def leg_to_next(cps, i):
+    """The course goes on from point i to the next one, back to the first from the last: none back on 2-point courses"""
+    return cps[i].connect_next and (i < len(cps) - 1 or len(cps) > 2)
+
 OVERPRINT_SHOW_THROUGH = 0.2 # Share of the multiply overprint, the rest is the plain purple
 
-def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress, cp_range=None):
+def draw_control_points(map_img, map_to_world_tr, grid_rect, control_point_settings: dto.ControlPointsConfig, pt: ProgressTracker = NoProgress, cp_range=None):
     """Draws the points in cp_range (first, last index), all of them when None. Names count over the whole course.
     A range ending on the last point closes the loop to the first one when the last point connects to the next."""
     cp_size_real = control_point_settings.cp_size
@@ -62,13 +66,12 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
 
     cp_count = len(control_points)
     
-    # Recalculate the names and positions of the control points
+    # Recalculate the names and positions of the control points (pixel-edge -> Pillow pixel-center at supersample)
     for i, cp in enumerate(control_points):
         cp.name = cp_name(i, cp, cp_count)
-        x, y = map_to_world_tr.colrow(cp.e, cp.n)
-        x, y = x * map_supersample, y * map_supersample
-        cp.x = x
-        cp.y = y
+        y, x = map_to_world_tr.rowcol(cp.e, cp.n, op=float)
+        cp.x = x * map_supersample - 0.5
+        cp.y = y * map_supersample - 0.5
 
 
     cp_index = {id(cp): i for i, cp in enumerate(control_points)}
@@ -85,7 +88,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         """Direction of the triangle tip, up unless directed to the next control point."""
         i = cp_index[id(cp)]
         nxt = next_cp(i)
-        if cp.kind == dto.ControlPointKind.DIRECTED_TRIANGLE and cp_count > 1 and (i < cp_count - 1 or cp.connect_next) and (nxt.x, nxt.y) != (cp.x, cp.y):
+        if cp.kind == dto.ControlPointKind.DIRECTED_TRIANGLE and (i < cp_count - 1 or leg_to_next(control_points, i)) and (nxt.x, nxt.y) != (cp.x, cp.y):
             return math.atan2(nxt.y - cp.y, nxt.x - cp.x)
         return -math.pi / 2
 
@@ -111,24 +114,24 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         return [(cp.x + r * math.cos(heading + k * 2 * math.pi / 3), cp.y + r * math.sin(heading + k * 2 * math.pi / 3)) for k in range(3)]
 
     def draw_triangle_cp(cp):
-        cp_draw.polygon(triangle_points(cp), outline=cp.color, width=cp_lines_width_px)
+        cp_draw.polygon([(round(x), round(y)) for x, y in triangle_points(cp)], outline=cp.color, width=cp_lines_width_px)
 
     
     def draw_circle_cp(x, y, col, r=cp_r_px):
         r += cp_lines_width_px / 2 # PIL draws the outline inside the box
         cp_draw.ellipse(
-            (x - r, y - r,
-             x + r, y + r),
+            (round(x - r), round(y - r),
+             round(x + r), round(y + r)),
              outline=col, width=cp_lines_width_px)
         
     first, last = cp_range or (0, cp_count - 1)
-    if last == cp_count - 1 and control_points[-1].connect_next:
+    if last == cp_count - 1 and leg_to_next(control_points, last):
         last = cp_count  # Index cp_count is the first point again
     in_range = lambda i: first <= i <= last or i + cp_count <= last
 
     def is_connected(i):
         cp, nxt = control_points[i], next_cp(i)
-        return cp_count > 1 and cp.connect_next and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP and first <= i < last
+        return leg_to_next(control_points, i) and cp.kind != dto.ControlPointKind.SKIP and nxt.kind != dto.ControlPointKind.SKIP and first <= i < last
 
     def line_segment(from_cp: dto.ControlPointOptions, to_cp: dto.ControlPointOptions):
         theta = math.atan2(to_cp.y - from_cp.y, to_cp.x - from_cp.x)
@@ -158,7 +161,8 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     segments = {i: seg for i, seg in segments.items() if seg is not None}
     segment_shapes = [shapely.LineString([seg[:2], seg[2:]]).buffer(cp_lines_width_px / 2) for seg in segments.values()]
     symbol_shapes = [cp_shape(control_points[i]) for i in visible]
-    frame = shapely.box(*[c * map_supersample for c in (*map_to_world_tr.colrow(frame_bounds[0], frame_bounds[3]), *map_to_world_tr.colrow(frame_bounds[2], frame_bounds[1]))])
+    gx0, gy0, gx1, gy1 = grid_rect
+    frame = shapely.box(gx0 * map_supersample - 0.5, gy0 * map_supersample - 0.5, gx1 * map_supersample - 0.5, gy1 * map_supersample - 0.5)
 
     def preferred_direction(i):
         """Away from the lines connected to the control point, down when there are none."""
@@ -221,7 +225,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
     def draw_name(x, y, anchor, name, color):
         # Optional thin white outline keeps the name readable on dark map detail
         outline_px = round(m_to_px(0.00025) / map_supersample) if control_point_settings.cp_name_shadow else 0
-        name_draw.text((x / map_supersample, y / map_supersample), name, fill=color, align='center', anchor=anchor, font=name_font, stroke_width=outline_px, stroke_fill='white')
+        name_draw.text(((x + 0.5) / map_supersample - 0.5, (y + 0.5) / map_supersample - 0.5), name, fill=color, align='center', anchor=anchor, font=name_font, stroke_width=outline_px, stroke_fill='white')
 
     for i in pt.over_range(0, 0.5, visible):
         cp = control_points[i]
@@ -230,11 +234,11 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         # middle dot, optional for symbols that have one
         if cp.kind == dto.ControlPointKind.DOT or (control_point_settings.cp_center_dot and cp.kind != dto.ControlPointKind.POINT):
           cp_draw.ellipse(
-              (x - cp_dot_size_px, y - cp_dot_size_px, x + cp_dot_size_px, y + cp_dot_size_px),
+              (round(x - cp_dot_size_px), round(y - cp_dot_size_px), round(x + cp_dot_size_px), round(y + cp_dot_size_px)),
               fill=cp.color)
 
         if i in segments:
-            cp_draw.line(segments[i], fill=cp.color_line, width=cp_lines_width_px)
+            cp_draw.line([round(v) for v in segments[i]], fill=cp.color_line, width=cp_lines_width_px)
 
         if cp.kind in triangle_kinds:
             draw_triangle_cp(cp)
@@ -268,7 +272,7 @@ def draw_control_points(map_img, map_to_world_tr, frame_bounds, control_point_se
         cp_img = cp_img.convert('RGBa').resize(map_img.size, Image.Resampling.LANCZOS).convert('RGBA')
     # Nothing of the course on the frame and the margin around the map
     inside = Image.new('L', map_img.size, 0)
-    ImageDraw.Draw(inside).rectangle([round(c / map_supersample) for c in frame.bounds], fill=255)
+    ImageDraw.Draw(inside).rectangle((gx0, gy0, gx1 - 1, gy1 - 1), fill=255)
     for layer in (cp_img, name_img):
         layer.putalpha(ImageChops.multiply(layer.getchannel('A'), inside))
     overprint(cp_img)

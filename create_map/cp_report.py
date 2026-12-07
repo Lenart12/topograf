@@ -15,7 +15,7 @@ import rasterio.plot
 from PIL import Image, ImageFont
 import dto
 from common import logger, PDF_AUTHOR, SITE_HOST, SITE_URL, CP_REPORT_PAGE_SIZE_M, CP_REPORT_PAGE_MARGIN_M, CP_REPORT_GRID_SIZE, CP_REPORT_PREVIEW_SIZE_RADIUS_M, deg_to_deg_min_sec, write_atomic
-from control_points import cp_name
+from control_points import cp_name, leg_to_next
 from dmv import get_world_height
 from progress import ProgressTracker, NoProgress, ProgressError
 from raster import get_raster_map
@@ -98,8 +98,8 @@ def course_stats(cps, dmv125_folder):
     for i, cp in enumerate(cps):
         heights.append(get_world_height(dmv125_folder, cp.e, cp.n))
         nxt = cps[(i + 1) % cp_count]
-        # Same rule as the printed lines: no leg after an unconnected point or to/from a skipped one
-        if not cp.connect_next or cp.kind == dto.ControlPointKind.SKIP or nxt.kind == dto.ControlPointKind.SKIP:
+        # Same rule as the printed lines: no leg to or from a skipped point
+        if not leg_to_next(cps, i) or cp.kind == dto.ControlPointKind.SKIP or nxt.kind == dto.ControlPointKind.SKIP:
             distances.append(0)
         else:
             distances.append(math.hypot(nxt.e - cp.e, nxt.n - cp.n))
@@ -220,7 +220,7 @@ def create_timeline_pages(cps, stats):
     cp_dist = [sum(distances[:i]) for i in range(cp_count)]
     cp_names = [cp_name(i, cp, cp_count) for i, cp in enumerate(cps)]
     cp_heights = list(heights)
-    if cps[-1].connect_next:
+    if leg_to_next(cps, cp_count - 1):
         cp_dist.append(sum(distances))
         cp_names.append(cp_names[0])
         cp_heights.append(heights[0])
@@ -243,7 +243,7 @@ def create_timeline_pages(cps, stats):
     for spine in ax.spines.values():
         spine.set_linewidth(0.5)
 
-    if cps[-1].connect_next:
+    if leg_to_next(cps, cp_count - 1):
         cps.append(cps[0]) # Add the first checkpoint again for the last row
         heights.append(heights[0])
         cp_count += 1

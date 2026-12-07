@@ -354,8 +354,9 @@ def get_raster_map(raster_type: dto.RasterType, raster_folder: str, zoom_adjust:
         raise ProgressError('Neveljaven tip osnove za karto')
     
     transformer = pyproj.Transformer.from_crs(crs_from, crs_to)
-    west, south = transformer.transform(bounds[0], bounds[1])
-    east, north = transformer.transform(bounds[2], bounds[3])
+    corners = [transformer.transform(x, y) for x in (bounds[0], bounds[2]) for y in (bounds[1], bounds[3])]
+    west, south = min(c[0] for c in corners), min(c[1] for c in corners)
+    east, north = max(c[0] for c in corners), max(c[1] for c in corners)
 
     raster_bounds = get_raster_map_bounds(raster_folder, pt.sub(0.01, 0.1))
     selected_files = []
