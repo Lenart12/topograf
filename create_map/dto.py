@@ -1,6 +1,7 @@
 from enum import Enum
 from typing import Annotated, List, Literal, Optional, Tuple, Union
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
+import layout
 
 
 class RasterType(str, Enum):
@@ -239,32 +240,23 @@ class MapCreateRequest(MapBaseRequest):
         for s in sheets:
             if s.cp_range and not 0 <= s.cp_range[0] <= s.cp_range[1] < len(self.control_points.cps):
                 raise ValueError('Razpon kontrolnih točk na listu je napačen')
+            if not self.regenerate:
+                max_title, max_dodatno = layout.markings_char_limits(
+                    s.map_size_w_m, s.map_size_h_m, s.edge_wgs84, s.epsg, s.raster_type.value,
+                    s.target_scale, s.layout, bool(s.slikal) + bool(s.slikad),
+                )
+                # The limits are typical lengths, longer text is drawn smaller
+                if len(s.naslov1) > 2 * max_title:
+                    raise ValueError(f'Naslov (1) je predolg (max {2 * max_title} znakov)')
+                if len(s.naslov2) > 2 * max_title:
+                    raise ValueError(f'Naslov (2) je predolg (max {2 * max_title} znakov)')
+                if len(s.dodatno) > 2 * max_dodatno:
+                    raise ValueError(f'Dodatna vrstica je predolga (max {2 * max_dodatno} znakov)')
         # Points far off every sheet would only cost report previews and tile downloads, 500 m slack like validation.ts
         for cp in self.control_points.cps:
             if not self.regenerate and not any(s.map_w - 500 <= cp.e <= s.map_e + 500 and s.map_s - 500 <= cp.n <= s.map_n + 500 for s in sheets):
                 raise ValueError('Kontrolna točka je izven območja vseh listov karte' if len(sheets) > 1 else 'Kontrolna točka je izven območja karte')
         return self
-
-    @field_validator('naslov1')
-    @classmethod
-    def validate_naslov1(cls, v: str) -> str:
-        if len(v) > 30:
-            raise ValueError('Naslov (1) je predolg (max 30 znakov)')
-        return v
-
-    @field_validator('naslov2')
-    @classmethod
-    def validate_naslov2(cls, v: str) -> str:
-        if len(v) > 30:
-            raise ValueError('Naslov (2) je predolg (max 30 znakov)')
-        return v
-
-    @field_validator('dodatno')
-    @classmethod
-    def validate_dodatno(cls, v: str) -> str:
-        if len(v) > 70:
-            raise ValueError('Dodatna vrstica je predolga (max 70 znakov)')
-        return v
 
 
 Request = TypeAdapter(Annotated[

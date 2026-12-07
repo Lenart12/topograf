@@ -57,3 +57,46 @@ const SCALE_BAR_SIZES = [
 export function scale_bar_size(max_length_m: number, target_scale: number) {
   return SCALE_BAR_SIZES.find((s) => s / target_scale <= max_length_m) ?? max_length_m * target_scale;
 }
+
+// Rough widths at 317.5 DPI for the form's limits, same as create_map/layout.py: times.ttf 60 px is about 36 px a
+// character in capitals, timesi.ttf 28 px about 16. Wider text gets the title shrunk to fit when drawn.
+const TITLE_CHAR_PX = 36;
+const INFO_CHAR_PX = 16;
+// The usual widest fixed lines in timesi.ttf 28 px: Koord. sistem: D96/TM, WGS84 and a DTK source line
+const INFO_W_PX = 366;
+const SOURCE_W_PX = 725;
+const LOGO_M = 0.008;
+
+// Typical characters of each title line and of the extra source line, twice as many are accepted.
+// Same as markings_char_limits in create_map/layout.py
+export function markings_char_limits(
+  s: { edge_wgs84: boolean; epsg: string; raster_type: RasterType; layout: Layout; target_scale: number },
+  map_size_w_m: number,
+  map_size_h_m: number,
+  n_logos: number
+) {
+  const { map_px, grid_px: [gw] } = grid_pixels(map_size_w_m, map_size_h_m, grid_margin_m(s, map_size_w_m));
+  let title_px: number, dodatno_px: number;
+  if (s.layout === 'full_page') {
+    const gap = round_px(0.004);
+    const box_w = gw - 2 * round_px(0.003) - 2 * round_px(0.0015);
+    [title_px, dodatno_px] = [box_w - n_logos * (round_px(LOGO_M) + gap), box_w];
+  } else {
+    const gap = 30;
+    const scale_max_m = Math.min(map_px[0] >= map_px[1] ? 0.05 : 0.03, (gw / PX_PER_M) * (map_size_w_m < TWO_ROW_FOOTER_MAX_W_M ? 0.2 : 0.15));
+    const info_w = round_px(scale_bar_size(scale_max_m, s.target_scale) / s.target_scale) + 10 + INFO_W_PX;
+    const logos_w = n_logos * (round_px(LOGO_M) + gap);
+    if (map_size_w_m < TWO_ROW_FOOTER_MAX_W_M) {
+      // The title on its own row, the extra line beside the bottom map info line
+      [title_px, dodatno_px] = [gw - logos_w, gw - info_w - gap];
+    } else {
+      // Map info left, sources right, as wide on both sides so the title between them stays centred
+      const side = Math.max(info_w, SOURCE_W_PX, gw * 0.3);
+      [title_px, dodatno_px] = [gw - 2 * (side + gap) - logos_w, side];
+    }
+  }
+  return {
+    max_title: Math.floor(Math.max(0, title_px) / TITLE_CHAR_PX),
+    max_dodatno: Math.floor(Math.max(0, dodatno_px) / INFO_CHAR_PX)
+  };
+}

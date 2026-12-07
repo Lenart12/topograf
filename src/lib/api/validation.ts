@@ -8,6 +8,7 @@ import { MAX_SHEETS } from "$lib/sheets";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { inside_dtk50 } from "$lib/dtk50_borders";
+import { markings_char_limits } from "$lib/layout";
 
 export type RequestType = 'map_preview' | 'create_map' | 'map_reambulation';
 
@@ -205,11 +206,8 @@ export class MapCreateRequest extends MapBaseRequest {
     if (!Number.isInteger(this.target_scale) || this.target_scale < 1000 || this.target_scale > 100000)
       throw new Error('Merilo mora biti celo število med 1:1000 in 1:100000');
     this.naslov1 = tfd.get('naslov1');
-    if (this.naslov1.length > 30) throw new Error('Naslov (1) je predolg (max 30 znakov)');
     this.naslov2 = tfd.get('naslov2');
-    if (this.naslov2.length > 30) throw new Error('Naslov (2) je predolg (max 30 znakov)');
     this.dodatno = tfd.get('dodatno');
-    if (this.dodatno.length > 70) throw new Error('Dodatna vrstica je predolga (max 70 znakov)');
     this.edge_wgs84 = tfd.get('edge_wgs84') === 'true';
     this.layout = get_layout(tfd);
     this.box_corner = tfd.get('box_corner') as BoxCorner;
@@ -260,12 +258,33 @@ export class MapCreateRequest extends MapBaseRequest {
         const out: Record<string, unknown> = {};
         for (const k of SHEET_KEYS) if (k in o) out[k] = sheet[k];
         if ('raster_type' in o) out.raster_source = sheet.raster_source;
-        for (const k of ['slikal', 'slikad'] as const) if (k in o) out[k] = await tfd.get_file(`extra_sheets.${i}.${k}`);
+        for (const k of ['slikal', 'slikad'] as const) {
+          if (k in o) {
+            out[k] = await tfd.get_file(`extra_sheets.${i}.${k}`);
+            sheet[k] = out[k] as PathLike;
+          } else {
+            sheet[k] = validated[k];
+          }
+        }
         if ('reambulation_layers' in o) out.reambulation_layers = await get_layers(tfd, `extra_sheets.${i}.reambulation_layers`);
         if ('control_points' in o) out.control_points = check_sheet_points(o.control_points, cp_count);
         if ('cp_range' in o) out.cp_range = parse_range(o.cp_range, cp_count);
         validated.extra_sheets.push(out);
         sheets.push(sheet);
+      }
+    }
+    if (!regenerate) {
+      for (const s of sheets) {
+        const { max_title, max_dodatno } = markings_char_limits(
+          s,
+          s.map_size_w_m,
+          s.map_size_h_m,
+          Number(Boolean(s.slikal)) + Number(Boolean(s.slikad))
+        );
+        // The limits are typical lengths, longer text is drawn smaller
+        if (s.naslov1.length > 2 * max_title) throw new Error(`Naslov (1) je predolg (max ${2 * max_title} znakov)`);
+        if (s.naslov2.length > 2 * max_title) throw new Error(`Naslov (2) je predolg (max ${2 * max_title} znakov)`);
+        if (s.dodatno.length > 2 * max_dodatno) throw new Error(`Dodatna vrstica je predolga (max ${2 * max_dodatno} znakov)`);
       }
     }
     // Same 500 m slack as create_map/dto.py: far-off points only cost report previews and tile downloads

@@ -14,10 +14,12 @@
 	import {
 		map_settings,
 		inside_border,
+		paper_size,
 		sheet_inside,
 		sheet_requests,
 		PAPER
 	} from '$lib/map_settings';
+	import { markings_char_limits } from '$lib/layout';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
@@ -32,6 +34,17 @@
 	$: outside_border = !$inside_border;
 	const outside_border_text =
 		'Območje karte sega čez mejo DTK50 (rdeča črta). Premakni ga znotraj meje, da lahko ustvariš karto.';
+
+	$: [paper_w, paper_h] = paper_size($map_settings);
+	$: markings_limits = markings_char_limits(
+		$map_settings,
+		paper_w,
+		paper_h,
+		Number(Boolean($markings.slikal?.length)) + Number(Boolean($markings.slikad?.length))
+	);
+	const fit_title = (t: string, max: number) =>
+		max <= 0 ? '' : t.length > max ? (max > 3 ? t.slice(0, max - 3) + '...' : t.slice(0, max)) : t;
+	$: fitted_suggested_title = fit_title(suggested_title, markings_limits.max_title);
 
 	let title_edited = false;
 	let suggested_title = '';
@@ -50,12 +63,12 @@
 
 		suggested_title = data.name;
 
-		if (suggested_title.length > 30) {
-			suggested_title = suggested_title.slice(0, 27) + '...';
-		}
-
 		if (title_edited || $active_sheet !== 0) return; // Sheet 1's title, also when another sheet was opened meanwhile
-		$markings = { ...$markings, naslov1: suggested_title, naslov2: 'Karta za orientacijo' };
+		$markings = {
+			...$markings,
+			naslov1: fit_title(suggested_title, markings_limits.max_title),
+			naslov2: fit_title('Karta za orientacijo', markings_limits.max_title)
+		};
 	}, 500);
 	// From sheet 1's centre
 	$: if ($active_sheet === 0) set_title($map_settings.map_center_n, $map_settings.map_center_e);
@@ -255,15 +268,15 @@
 							<SheetField name="markings" keys={['naslov1']}>
 								<label slot="label" for="naslov1">
 									<span> Naslov, 1. vrstica </span>
-									{#if title_edited && suggested_title && !$markings.naslov1.includes(suggested_title)}
+									{#if title_edited && fitted_suggested_title && !$markings.naslov1.includes(fitted_suggested_title)}
 										<span>
-											- Predlagan naslov: {suggested_title}
+											- Predlagan naslov: {fitted_suggested_title}
 											<button
 												class="btn p-0 variant-filled-surface"
 												aria-label="Uporabi predlagan naslov"
 												title="Uporabi predlagan naslov"
 												on:click={() => {
-													$markings.naslov1 = suggested_title;
+													$markings.naslov1 = fitted_suggested_title;
 													title_edited = false;
 												}}
 											>
@@ -276,13 +289,28 @@
 								<input
 									class="input"
 									id="naslov1"
-									maxlength="30"
 									type="text"
 									bind:value={$markings.naslov1}
 									on:input={() => {
 										title_edited = true;
 									}}
 								/>
+								{#if $markings.naslov1.length > markings_limits.max_title}
+									{@const too_long = $markings.naslov1.length > 2 * markings_limits.max_title}
+									<p
+										class="{too_long
+											? 'variant-soft-error'
+											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
+									>
+										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
+										></iconify-icon>
+										{markings_limits.max_title === 0
+											? 'Pri teh nastavitvah pod karto ni prostora za naslov.'
+											: too_long
+												? `Predolg (največ ${2 * markings_limits.max_title} znakov).`
+												: `Daljši od običajnih ${markings_limits.max_title} znakov, zato bo pisava manjša.`}
+									</p>
+								{/if}
 							</SheetField>
 
 							<SheetField name="markings" keys={['naslov2']}>
@@ -290,13 +318,28 @@
 								<input
 									class="input"
 									id="naslov2"
-									maxlength="30"
 									type="text"
 									bind:value={$markings.naslov2}
 									on:input={() => {
 										title_edited = true;
 									}}
 								/>
+								{#if $markings.naslov2.length > markings_limits.max_title}
+									{@const too_long = $markings.naslov2.length > 2 * markings_limits.max_title}
+									<p
+										class="{too_long
+											? 'variant-soft-error'
+											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
+									>
+										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
+										></iconify-icon>
+										{markings_limits.max_title === 0
+											? 'Pri teh nastavitvah pod karto ni prostora za naslov.'
+											: too_long
+												? `Predolg (največ ${2 * markings_limits.max_title} znakov).`
+												: `Daljši od običajnih ${markings_limits.max_title} znakov, zato bo pisava manjša.`}
+									</p>
+								{/if}
 							</SheetField>
 							<br />
 							<h4 class="h4">Dodatno</h4>
@@ -308,9 +351,22 @@
 									class="input"
 									id="dodatno"
 									type="text"
-									maxlength="70"
 									bind:value={$markings.dodatno}
 								/>
+								{#if $markings.dodatno.length > markings_limits.max_dodatno}
+									{@const too_long = $markings.dodatno.length > 2 * markings_limits.max_dodatno}
+									<p
+										class="{too_long
+											? 'variant-soft-error'
+											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
+									>
+										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
+										></iconify-icon>
+										{too_long
+											? `Predolga (največ ${2 * markings_limits.max_dodatno} znakov).`
+											: `Daljša od običajnih ${markings_limits.max_dodatno} znakov, zato bo pisava manjša.`}
+									</p>
+								{/if}
 							</SheetField>
 							<br />
 							<h4 class="h4">Slike</h4>

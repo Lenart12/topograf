@@ -1,4 +1,5 @@
 import io
+import itertools
 import math
 import os
 import tempfile
@@ -94,6 +95,63 @@ arr = np.asarray(img)
 assert arr[gy:gy + gh, gx - 2:gx, 0].sum() == 0 and arr[gy:gy + gh, gx + gw:gx + gw + 2, 0].sum() == 0
 assert arr[gy - 2:gy, gx:gx + gw, 0].sum() == 0 and arr[gy + gh:gy + gh + 2, gx:gx + gw, 0].sum() == 0
 
+# Footer clears bottom WGS84 λ labels and keeps columns disjoint at twice markings_char_limits in wide capitals, shrinking the
+# title and source lines; the widest UTM, OSM + PAS lines without magnetic north make the two-row scale bar give way
+for (pw, ph), (cs, raster, mag) in itertools.product(((0.14, 0.10), (0.148, 0.21), (0.21, 0.297), (0.297, 0.21)),
+                                                    (('EPSG:3794', 'dtk50', True), ('EPSG:32633', 'osm', False))):
+    m = layout.grid_margin_m(True, 'EPSG:3794', pw, 'footer')
+    _, _, (pw_g, ph_g) = layout.grid_pixels(pw, ph, m)
+    fb = (460000.0, 100000.0, 460000.0 + pw_g * 2, 100000.0 + ph_g * 2)
+    mi, gi, m2w_f, g2w_f, r2m_f, (fgx, fgy), _ = get_grid_and_map((pw, ph), fb, m, dto.RasterType.DTK50, '', [], 0, 0, '')
+    grid_bottom, lon_label = draw_grid(mi, gi, (fgx, fgy), fb, m2w_f, g2w_f, r2m_f, 'EPSG:3794', 1000, True, False)
+    max_t, max_d = layout.markings_char_limits(pw, ph, True, cs, raster, 25000, 'footer', 0)
+    caps_t = ('MAMUT MOMOWM ' * 20)[:2 * max_t]
+    caps_d = ('ORGANIZATOR: ROD JEZERSKA ŠČUKA CERKNICA - TEKMOVANJE ' * 8)[:2 * max_d]
+    info, source = markings_text(cs, True, 25000, raster, 50, caps_d)
+    if mag:
+        info.append('Mag. deklinacija: 5,2° V')
+    rect = (fgx, fgy, fgx + gi.size[0], fgy + gi.size[1])
+    two_rows = pw < layout.TWO_ROW_FOOTER_MAX_W_M
+    # Check grid/WGS84 clearance, title horizontal bounds, and pairwise non-overlap of left/right/title columns
+    fi = Image.new('RGB', mi.size, 'white')
+    draw_footer(fi, rect, grid_bottom, lon_label, caps_t, caps_t, '', '', info, source, 25000, two_rows, 'List 1/5')
+    assert ((np.asarray(mi) < 250).any(axis=2) & (np.asarray(fi) < 250).any(axis=2)).sum() == 0, (pw, ph)
+    def footer_ink(n1, n2, inf, src, sl='', hide=lambda anchor: False):
+        """Ink of one footer layout, the text with a hidden anchor left out (the sources are right-aligned, 'rd')"""
+        im = Image.new('RGB', mi.size, 'white')
+        text = ImageDraw.ImageDraw.text
+        ImageDraw.ImageDraw.text = lambda self, *a, **kw: None if hide(kw.get('anchor')) else text(self, *a, **kw)
+        try:
+            draw_footer(im, rect, grid_bottom, lon_label, n1, n2, '', '', inf, src, 25000, two_rows, sl)
+        finally:
+            ImageDraw.ImageDraw.text = text
+        return (np.asarray(im) < 250).any(axis=2)
+    left_ink = footer_ink('', '', info, source, 'List 1/5', lambda a: a == 'rd')
+    right_ink = footer_ink('', '', info, source, 'List 1/5', lambda a: a != 'rd') & ~footer_ink('', '', info, source, '', lambda a: True)
+    # The title shrinks to the real columns, so its ink is what it adds to them and it must clear their extent
+    title_rows, title_cols = np.nonzero(footer_ink(caps_t, caps_t, info, source, 'List 1/5') & ~footer_ink('', '', info, source, 'List 1/5'))
+    assert title_cols.min() >= rect[0] and title_cols.max() <= rect[2], (pw, ph, title_cols.min(), title_cols.max(), rect)
+    assert (left_ink & right_ink).sum() == 0, (pw, ph, cs)
+    if two_rows:
+        assert title_rows.max() < np.nonzero(left_ink | right_ink)[0].min(), (pw, ph)
+    else:
+        assert np.nonzero(left_ink)[1].max() < title_cols.min() and title_cols.max() < np.nonzero(right_ink)[1].min(), (pw, ph)
+
+# Markings box stays inside grid_rect at twice markings_char_limits in wide capitals, shrinking the title and source lines
+m_box = layout.grid_margin_m(True, 'EPSG:3794', 0.14, 'full_page')
+mp, mpx, (bgw, bgh) = layout.grid_pixels(0.14, 0.10, m_box)
+bgr = (mpx[3], mpx[0], mpx[3] + bgw, mpx[0] + bgh)
+box_img = Image.new('RGB', mp, 'white')
+max_t, max_d = layout.markings_char_limits(0.14, 0.10, True, 'EPSG:3794', 'dtk50', 25000, 'full_page', 0)
+caps_t = ('MAMUT MOMOWM ' * 20)[:2 * max_t]
+caps_d = ('ORGANIZATOR: ROD JEZERSKA ŠČUKA CERKNICA - TEKMOVANJE ' * 8)[:2 * max_d]
+info, source = markings_text('EPSG:3794', True, 25000, 'dtk50', 50, caps_d)
+info.append('Mag. deklinacija: 5,2° V')
+draw_markings_box(box_img, bgr, 'se', caps_t, caps_t, '', '', info, source, 25000, 'List 1/5')
+outside = np.ones((mp[1], mp[0]), bool)
+outside[bgr[1]:bgr[3], bgr[0]:bgr[2]] = False
+assert (outside & (np.asarray(box_img) < 250).any(axis=2)).sum() == 0
+
 # Single logo + title is centred as a unit around the footer midpoint
 with tempfile.TemporaryDirectory() as td:
     logo_fn = os.path.join(td, 'logo.png')
@@ -109,6 +167,24 @@ with tempfile.TemporaryDirectory() as td:
     group_cols = np.nonzero((np.asarray(im_sl) < 250).any(axis=2) & ~((np.asarray(im_base) < 250).any(axis=2)))[1]
     mid = (group_cols.min() + group_cols.max()) / 2
     assert abs(mid - (r_sl[0] + r_sl[2]) / 2) <= 3, (mid, (r_sl[0] + r_sl[2]) / 2)
+
+# MapCreateRequest accepts twice the per-config markings_char_limits (unchecked on regenerate)
+req_base = dict(
+    request_type='create_map', map_w=460000.0, map_s=100000.0, map_e=465000.0, map_n=105000.0,
+    epsg='EPSG:3794', grid_step=1000, raster_type='dtk50', zoom_adjust=0, pas_mix=0,
+    map_size_w_m=0.21, map_size_h_m=0.297, target_scale=25000, edge_wgs84=True, layout='footer',
+    naslov1='', naslov2='', dodatno='', dmv125_folder='',
+    control_points=dict(cp_size=0.0025, cp_name_shadow=False, cp_line_start_offset=0.0005, cp_font='sans', cps=[]),
+)
+lim_t, lim_d = layout.markings_char_limits(0.21, 0.297, True, 'EPSG:3794', 'dtk50', 25000, 'footer', 0)
+dto.MapCreateRequest.model_validate({**req_base, 'naslov1': 'A' * 2 * lim_t, 'dodatno': 'A' * 2 * lim_d})
+for bad in ({'naslov1': 'A' * (2 * lim_t + 1)}, {'dodatno': 'A' * (2 * lim_d + 1)}):
+    try:
+        dto.MapCreateRequest.model_validate({**req_base, **bad})
+        assert False, f'expected validation error for {bad}'
+    except ValueError:
+        pass
+dto.MapCreateRequest.model_validate({**req_base, 'naslov1': 'A' * (2 * lim_t + 5), 'dodatno': 'A' * (2 * lim_d + 5), 'regenerate': True})
 
 # WGS84 minute markers land on the exact meridian intersection with the map frame edge and GeoPDF keeps 10 decimals
 wgs_tr = pyproj.Transformer.from_crs(3794, 4326)

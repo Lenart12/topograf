@@ -22,7 +22,7 @@ from pygeomag import GeoMag
 import common
 import dto
 from common import logger, TARGET_DPI, PX_PER_M, PDF_AUTHOR, SITE_HOST, USE_CACHE, get_cache_dir, deg_to_deg_min_sec, write_atomic, UPLOAD_IMAGE_FORMATS
-from layout import TWO_ROW_FOOTER_MAX_W_M, grid_margin_m, grid_pixels, round_px, scale_bar_size
+from layout import SOURCE_W_PX, TWO_ROW_FOOTER_MAX_W_M, grid_margin_m, grid_pixels, round_px, scale_bar_size
 from control_points import draw_control_points
 from cp_report import create_control_point_report
 from progress import ProgressTracker, NoProgress, ProgressError
@@ -440,13 +440,21 @@ def title_row_width(title_w, logos, margin):
     present = [logo for logo in logos if logo]
     return title_w + sum(logo.size[0] for logo in present) + margin * max(0, len(present) - (0 if title_w else 1))
 
+# Text shrinks to fit down to this share of its size: the form accepts twice its typical lengths, wide capitals need less
+MIN_FIT = 0.4
+
 def title_font_fitting(title_lines, max_w, max_h):
-    """times.ttf 60 px, shrunk down to 30 px for title lines wider than max_w or taller than max_h"""
+    """times.ttf 60 px, shrunk down to MIN_FIT for title lines wider than max_w or taller than max_h"""
     font = ImageFont.truetype('times.ttf', 60)
     w = max((font.getlength(t) for t in title_lines), default=0)
     h = len(title_lines) * sum(font.getmetrics())
     fit = min(1, max_w / w if w else 1, max_h / h if h else 1)
-    return font if fit >= 1 else font.font_variant(size=max(30, int(60 * fit)))
+    return font if fit >= 1 else font.font_variant(size=int(60 * max(MIN_FIT, fit)))
+
+def line_font_fitting(font, text, max_w):
+    """font, shrunk down to MIN_FIT for text wider than max_w"""
+    w = font.getlength(text)
+    return font if w <= max_w else font.font_variant(size=int(font.size * max(MIN_FIT, max_w / w)))
 
 def draw_title_row(map_img, map_draw, cx, cy, title_lines, title_font, logos, margin):
     """Centres the [logo_l | title | logo_d] group around (cx, cy)"""
@@ -482,8 +490,12 @@ def draw_footer(map_img, grid_rect, grid_bottom, lon_label, naslov1, naslov2, sl
     y1 = map_img.size[1] - round_px(0.005)
     source = [t for t in source if t]
 
-    scale_max_size = 0.05 if map_img.size[0] >= map_img.size[1] else 0.03
-    scale_max_size = min(scale_max_size, (x1 - x0) / PX_PER_M * 0.15) # Leave room for the text on narrow paper
+    scale_share = 0.15 # Leave room for the text on narrow paper
+    info_w = max(map_info_font.getlength(t) for t in info)
+    if two_rows: # Up to a fifth of the width while the sources clear the info column beside them
+        room = x1 - x0 - 10 - info_w - 30 - max((map_info_font.getlength(t) for t in source), default=0)
+        scale_share = min(0.2, max(0.15, room / (x1 - x0)))
+    scale_max_size = min(0.05 if map_img.size[0] >= map_img.size[1] else 0.03, (x1 - x0) / PX_PER_M * scale_share)
     scale_size = scale_bar_size(scale_max_size, target_scale)
     scale_len = round_px(scale_size / target_scale)
     logger.info(f'Drawing scale. ({scale_size}m)')
@@ -498,17 +510,26 @@ def draw_footer(map_img, grid_rect, grid_bottom, lon_label, naslov1, naslov2, sl
     if not two_rows and y1 - len(info) * line_h < lon_y1:
         # Four info lines (mag_north) rise into the bottom WGS84 λ label band; clear the SW λ label when the scale bar is narrow
         info_x = max(info_x, lon_x1 + 15)
+    left_w = info_x - x0 + info_w
+    # Source lines wider than their room are drawn smaller, and closer: beside the info column, or in a column as wide as
+    # markings_char_limits assumed
+    room = x1 - x0 - left_w - 30 if two_rows else max(left_w, SOURCE_W_PX, (x1 - x0) * 0.3)
+    source_lines = [(t, line_font_fitting(map_info_font, t, room)) for t in source[::-1]] # Bottom up
+    right_w = max((font.getlength(t) for t, font in source_lines), default=0)
     for i, txt in enumerate(info[::-1]):
         map_draw.text((info_x, y1 - i * line_h), txt, anchor='ld', fill='black', font=map_info_font)
-    for i, txt in enumerate(source[::-1]):
-        map_draw.text((x1, y1 - i * line_h), txt, anchor='rd', fill='black', font=map_info_font)
+    y = y1
+    for txt, font in source_lines:
+        map_draw.text((x1, y), txt, anchor='rd', fill='black', font=font)
+        y -= sum(font.getmetrics())
+    source_h = y1 - y
     pt.step(0.9)
 
     logger.info(f'Drawing title. {naslov1} {naslov2}')
     if two_rows:
         # Start below the bottom WGS84 corner longitude labels, end above the info/source rows
         title_y0 = lon_y1 + 4
-        title_y1 = y1 - max(len(info), len(source)) * line_h - 4
+        title_y1 = y1 - max(len(info) * line_h, source_h) - 4
     else:
         title_y0 = y0 + 2
         title_y1 = y1
@@ -520,8 +541,6 @@ def draw_footer(map_img, grid_rect, grid_bottom, lon_label, naslov1, naslov2, sl
     title_slot_w = x1 - x0
     if not two_rows:
         # Between the map info and the sources, as wide on both sides so the title stays centred
-        left_w = info_x - x0 + max(map_info_font.getlength(t) for t in info)
-        right_w = max((map_info_font.getlength(t) for t in source), default=0)
         title_slot_w -= 2 * (max(left_w, right_w) + logo_margin)
     title_font = title_font_fitting(title_lines, title_slot_w - sum(logo.size[0] + logo_margin for logo in logos if logo), title_slot_h)
 
@@ -543,12 +562,14 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
     scale_size = scale_bar_size(0.02, target_scale)
     scale_len = round_px(scale_size / target_scale)
     left_w = scale_len + 10 + max(info_font.getlength(t) for t in info)
-    right_w = max((info_font.getlength(t) for t in source), default=0)
+    source_lines = [(t, line_font_fitting(info_font, t, max_w)) for t in source[::-1]] # Bottom up, smaller if wider than the map
+    right_w = max((font.getlength(t) for t, font in source_lines), default=0)
+    source_h = sum(sum(font.getmetrics()) for _, font in source_lines)
     stacked = left_w + gap + right_w > max_w
     if stacked:
-        text_w, text_h = max(left_w, right_w), (len(info) + len(source)) * line_h + pad
+        text_w, text_h = max(left_w, right_w), len(info) * line_h + source_h + pad
     else:
-        text_w, text_h = left_w + gap + right_w, max(len(info), len(source)) * line_h
+        text_w, text_h = left_w + gap + right_w, max(len(info) * line_h, source_h)
 
     # The title row: [logo_l | title | logo_d] centred as a unit
     title_lines = [t for t in (naslov1, naslov2) if t]
@@ -568,13 +589,12 @@ def draw_markings_box(map_img, grid_rect, corner, naslov1, naslov2, slikal, slik
     draw_title_row(map_img, map_draw, x + w / 2, y + pad + row_h / 2, title_lines, title_font, logos, gap)
 
     bottom = y + h - pad
-    for i, txt in enumerate(source[::-1]):
-        if stacked:
-            map_draw.text((x + pad, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
-        else:
-            map_draw.text((x + w - pad, bottom - i * line_h), txt, fill='black', anchor='rd', font=info_font)
+    sy = bottom
+    for txt, font in source_lines:
+        map_draw.text((x + pad, sy) if stacked else (x + w - pad, sy), txt, fill='black', anchor='ld' if stacked else 'rd', font=font)
+        sy -= sum(font.getmetrics())
     if stacked:
-        bottom -= len(source) * line_h + pad
+        bottom = sy - pad
     for i, txt in enumerate(info[::-1]):
         map_draw.text((x + pad + scale_len + 10, bottom - i * line_h), txt, fill='black', anchor='ld', font=info_font)
     scale_label_y = draw_scale(map_draw, x + pad, bottom - descent, scale_len, scale_size, scale_font)

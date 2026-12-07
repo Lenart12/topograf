@@ -45,3 +45,38 @@ def scale_bar_size(max_length_m: float, target_scale: int) -> float:
     """The largest round distance in meters whose scale bar fits max_length_m of paper.
     Keep in sync with scale_bar_size in src/lib/layout.ts."""
     return next((s for s in SCALE_BAR_SIZES if s / target_scale <= max_length_m), max_length_m * target_scale)
+
+# Rough widths at 317.5 DPI for the form's limits: times.ttf 60 px is about 36 px a character in capitals, timesi.ttf
+# 28 px about 16. Wider text gets the title shrunk to fit when drawn.
+TITLE_CHAR_PX = 36
+INFO_CHAR_PX = 16
+# The usual widest fixed lines in timesi.ttf 28 px: Koord. sistem: D96/TM, WGS84 and a DTK source line. Wider ones
+# (UTM, OTM/OSM with PAS) also get the title shrunk.
+INFO_W_PX = 366
+SOURCE_W_PX = 725
+LOGO_M = 0.008
+
+def markings_char_limits(map_size_w_m: float, map_size_h_m: float, edge_wgs84: bool, epsg: str, raster_type: str,
+                         target_scale: int, layout: str, n_logos: int) -> tuple[int, int]:
+    """Typical characters of each title line and of the extra source line (max_title, max_dodatno), twice as many are
+    accepted.
+    Keep in sync with markings_char_limits in src/lib/layout.ts."""
+    margin = grid_margin_m(edge_wgs84, 'EPSG:3912' if raster_type == 'dtk25' else epsg, map_size_w_m, layout)
+    map_px, _, (gw, _) = grid_pixels(map_size_w_m, map_size_h_m, margin)
+    if layout == 'full_page':
+        gap = round_px(0.004)
+        box_w = gw - 2 * round_px(0.003) - 2 * round_px(0.0015)
+        title_px, dodatno_px = box_w - n_logos * (round_px(LOGO_M) + gap), box_w
+    else:
+        gap = 30
+        scale_max_m = min(0.05 if map_px[0] >= map_px[1] else 0.03, gw / PX_PER_M * (0.2 if map_size_w_m < TWO_ROW_FOOTER_MAX_W_M else 0.15))
+        info_w = round_px(scale_bar_size(scale_max_m, target_scale) / target_scale) + 10 + INFO_W_PX
+        logos_w = n_logos * (round_px(LOGO_M) + gap)
+        if map_size_w_m < TWO_ROW_FOOTER_MAX_W_M:
+            # The title on its own row, the extra line beside the bottom map info line
+            title_px, dodatno_px = gw - logos_w, gw - info_w - gap
+        else:
+            # Map info left, sources right, as wide on both sides so the title between them stays centred
+            side = max(info_w, SOURCE_W_PX, gw * 0.3)
+            title_px, dodatno_px = gw - 2 * (side + gap) - logos_w, side
+    return int(max(0, title_px) // TITLE_CHAR_PX), int(max(0, dodatno_px) // INFO_CHAR_PX)
