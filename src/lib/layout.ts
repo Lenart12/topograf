@@ -59,9 +59,9 @@ export function scale_bar_size(max_length_m: number, target_scale: number) {
 }
 
 // Rough widths at 317.5 DPI for the form's limits, same as create_map/layout.py: times.ttf 60 px is about 36 px a
-// character in capitals, timesi.ttf 28 px about 16. Wider text gets the title shrunk to fit when drawn.
+// character in capitals, timesi.ttf 28 px about 11 in ordinary text. Wider text is shrunk to fit when drawn.
 const TITLE_CHAR_PX = 36;
-const INFO_CHAR_PX = 16;
+const INFO_CHAR_PX = 11;
 // The usual widest fixed lines in timesi.ttf 28 px: Koord. sistem: D96/TM, WGS84 and a DTK source line
 const INFO_W_PX = 366;
 const SOURCE_W_PX = 725;

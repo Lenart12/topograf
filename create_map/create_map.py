@@ -441,7 +441,7 @@ def title_row_width(title_w, logos, margin):
     return title_w + sum(logo.size[0] for logo in present) + margin * max(0, len(present) - (0 if title_w else 1))
 
 # Text shrinks to fit down to this share of its size: the form accepts twice its typical lengths, wide capitals need less
-MIN_FIT = 0.4
+MIN_FIT = 0.35
 
 def title_font_fitting(title_lines, max_w, max_h):
     """times.ttf 60 px, shrunk down to MIN_FIT for title lines wider than max_w or taller than max_h"""

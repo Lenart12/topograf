@@ -47,9 +47,9 @@ def scale_bar_size(max_length_m: float, target_scale: int) -> float:
     return next((s for s in SCALE_BAR_SIZES if s / target_scale <= max_length_m), max_length_m * target_scale)
 
 # Rough widths at 317.5 DPI for the form's limits: times.ttf 60 px is about 36 px a character in capitals, timesi.ttf
-# 28 px about 16. Wider text gets the title shrunk to fit when drawn.
+# 28 px about 11 in ordinary text. Wider text is shrunk to fit when drawn.
 TITLE_CHAR_PX = 36
-INFO_CHAR_PX = 16
+INFO_CHAR_PX = 11
 # The usual widest fixed lines in timesi.ttf 28 px: Koord. sistem: D96/TM, WGS84 and a DTK source line. Wider ones
 # (UTM, OTM/OSM with PAS) also get the title shrunk.
 INFO_W_PX = 366

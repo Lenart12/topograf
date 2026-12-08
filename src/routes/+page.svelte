@@ -20,6 +20,7 @@
 		PAPER
 	} from '$lib/map_settings';
 	import { markings_char_limits } from '$lib/layout';
+	import LengthWarning from '$lib/LengthWarning.svelte';
 	import AdvancedSettings from '$lib/AdvancedSettings.svelte';
 	import Reambulation from '$lib/Reambulation.svelte';
 	import MapLayout from '$lib/MapLayout.svelte';
@@ -218,8 +219,11 @@
 				{#if data.prefill && !source_stale}
 					<div class="variant-soft-primary p-4 mt-2 rounded-container-token">
 						<p>
-							Nastavitve so prevzete s <a class="anchor" href="/maps/{data.prefill.id}" target="_blank">karte</a>.
-							Ob spremembah se ustvari nova karta, obstoječa ostane.
+							Nastavitve so prevzete s <a
+								class="anchor"
+								href="/maps/{data.prefill.id}"
+								target="_blank">karte</a
+							>. Ob spremembah se ustvari nova karta, obstoječa ostane.
 						</p>
 					</div>
 				{/if}
@@ -295,22 +299,7 @@
 										title_edited = true;
 									}}
 								/>
-								{#if $markings.naslov1.length > markings_limits.max_title}
-									{@const too_long = $markings.naslov1.length > 2 * markings_limits.max_title}
-									<p
-										class="{too_long
-											? 'variant-soft-error'
-											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
-									>
-										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
-										></iconify-icon>
-										{markings_limits.max_title === 0
-											? 'Pri teh nastavitvah pod karto ni prostora za naslov.'
-											: too_long
-												? `Predolg (največ ${2 * markings_limits.max_title} znakov).`
-												: `Daljši od običajnih ${markings_limits.max_title} znakov, zato bo pisava manjša.`}
-									</p>
-								{/if}
+								<LengthWarning length={$markings.naslov1.length} limit={markings_limits.max_title} />
 							</SheetField>
 
 							<SheetField name="markings" keys={['naslov2']}>
@@ -324,49 +313,14 @@
 										title_edited = true;
 									}}
 								/>
-								{#if $markings.naslov2.length > markings_limits.max_title}
-									{@const too_long = $markings.naslov2.length > 2 * markings_limits.max_title}
-									<p
-										class="{too_long
-											? 'variant-soft-error'
-											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
-									>
-										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
-										></iconify-icon>
-										{markings_limits.max_title === 0
-											? 'Pri teh nastavitvah pod karto ni prostora za naslov.'
-											: too_long
-												? `Predolg (največ ${2 * markings_limits.max_title} znakov).`
-												: `Daljši od običajnih ${markings_limits.max_title} znakov, zato bo pisava manjša.`}
-									</p>
-								{/if}
+								<LengthWarning length={$markings.naslov2.length} limit={markings_limits.max_title} />
 							</SheetField>
 							<br />
 							<h4 class="h4">Dodatno</h4>
 							<SheetField name="markings" keys={['dodatno']}>
-								<label slot="label" for="dodatno"
-									>Dodatna vrstica (spodaj desno, pod viri)</label
-								>
-								<input
-									class="input"
-									id="dodatno"
-									type="text"
-									bind:value={$markings.dodatno}
-								/>
-								{#if $markings.dodatno.length > markings_limits.max_dodatno}
-									{@const too_long = $markings.dodatno.length > 2 * markings_limits.max_dodatno}
-									<p
-										class="{too_long
-											? 'variant-soft-error'
-											: 'variant-soft-warning'} p-2 mt-2 rounded-container-token"
-									>
-										<iconify-icon class="align-middle" icon="material-symbols:warning-outline"
-										></iconify-icon>
-										{too_long
-											? `Predolga (največ ${2 * markings_limits.max_dodatno} znakov).`
-											: `Daljša od običajnih ${markings_limits.max_dodatno} znakov, zato bo pisava manjša.`}
-									</p>
-								{/if}
+								<label slot="label" for="dodatno">Dodatna vrstica (spodaj desno, pod viri)</label>
+								<input class="input" id="dodatno" type="text" bind:value={$markings.dodatno} />
+								<LengthWarning length={$markings.dodatno.length} limit={markings_limits.max_dodatno} />
 							</SheetField>
 							<br />
 							<h4 class="h4">Slike</h4>
